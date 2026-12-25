@@ -3,9 +3,9 @@ using GestaoPro.Application.Abstractions;
 
 namespace GestaoPro.Application.Services;
 
-public sealed record OperationResult(bool Succeeded, string Message)
+public sealed record OperationResult(bool Succeeded, string Message, Guid? EntityId = null)
 {
-    public static OperationResult Success(string message) => new(true, message);
+    public static OperationResult Success(string message, Guid? entityId = null) => new(true, message, entityId);
     public static OperationResult Failure(string message) => new(false, message);
 }
 
@@ -147,7 +147,7 @@ public sealed class StoreOperationsService
         _dataStore?.AddCategory(category, _operatorName);
         _categories.Add(category);
         AddMemoryAudit("Cadastro", "Category", category.Id.ToString(), $"Categoria {name} cadastrada.");
-        return OperationResult.Success("Categoria cadastrada.");
+        return OperationResult.Success("Categoria cadastrada.", category.Id);
     }
 
     public OperationResult AddProduct(
@@ -204,7 +204,7 @@ public sealed class StoreOperationsService
             });
         }
         AddMemoryAudit("Cadastro", "Product", product.Id.ToString(), $"Produto {name} cadastrado.");
-        return OperationResult.Success("Produto cadastrado com sucesso.");
+        return OperationResult.Success("Produto cadastrado com sucesso.", product.Id);
     }
 
     public OperationResult UpdateProduct(Product updatedProduct)

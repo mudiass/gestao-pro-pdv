@@ -36,6 +36,7 @@ if (!string.IsNullOrEmpty(bootstrapKey) && Encoding.UTF8.GetByteCount(bootstrapK
 }
 
 builder.Services.AddSingleton<IAccountStore>(new PostgresAccountStore(connectionString));
+builder.Services.AddSingleton<IStoreDataStore>(new PostgresStoreDataStore(connectionString));
 builder.Services.AddSingleton<AppAuthenticationService>();
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -96,6 +97,7 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok", application = "GestaoPro" }));
 app.MapAuthenticationEndpoints(bootstrapKey);
+app.MapStoreDataEndpoints();
 
 app.Run();
 

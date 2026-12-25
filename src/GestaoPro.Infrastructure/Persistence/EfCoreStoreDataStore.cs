@@ -21,6 +21,54 @@ public abstract class EfCoreStoreDataStore : IStoreDataStore
         return db.Products.AsNoTracking().OrderBy(item => item.Name).ToList();
     }
 
+    public Product? LoadProduct(Guid productId)
+    {
+        using var db = CreateContext();
+        return db.Products.AsNoTracking().SingleOrDefault(item => item.Id == productId);
+    }
+
+    public PagedResult<Product> SearchProducts(string? searchText, bool includeInactive, int skip, int take)
+    {
+        using var db = CreateContext();
+        var query = db.Products.AsNoTracking().AsQueryable();
+        if (!includeInactive)
+        {
+            query = query.Where(item => item.IsActive);
+        }
+        if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            var term = searchText.Trim();
+            var normalizedTerm = term.ToLower();
+            query = query.Where(item =>
+                item.Name.ToLower().Contains(normalizedTerm) ||
+                item.Sku.ToLower().Contains(normalizedTerm) ||
+                (item.Barcode != null && item.Barcode.ToLower().Contains(normalizedTerm)));
+        }
+
+        var totalCount = query.Count();
+        var items = query
+            .OrderBy(item => item.Name)
+            .ThenBy(item => item.Sku)
+            .Skip(skip)
+            .Take(take)
+            .ToArray();
+        return new PagedResult<Product>(items, totalCount);
+    }
+
+    public PagedResult<StockMovement> LoadStockMovements(Guid productId, int skip, int take)
+    {
+        using var db = CreateContext();
+        var query = db.StockMovements.AsNoTracking().Where(item => item.ProductId == productId);
+        var totalCount = query.Count();
+        var items = query
+            .OrderByDescending(item => item.CreatedAt)
+            .ThenByDescending(item => item.Id)
+            .Skip(skip)
+            .Take(take)
+            .ToArray();
+        return new PagedResult<StockMovement>(items, totalCount);
+    }
+
     public IReadOnlyList<Category> LoadCategories()
     {
         using var db = CreateContext();

@@ -286,7 +286,7 @@ public static class AuthenticationEndpoints
     public static bool TryGetStoreId(ClaimsPrincipal user, out Guid storeId) =>
         Guid.TryParse(user.FindFirstValue(StoreIdClaim), out storeId);
 
-    private static async Task<IResult?> ValidateCsrfAsync(HttpContext context, IAntiforgery antiforgery)
+    internal static async Task<IResult?> ValidateCsrfAsync(HttpContext context, IAntiforgery antiforgery)
     {
         try
         {

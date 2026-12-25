@@ -4,6 +4,7 @@ namespace GestaoPro.Application.Abstractions;
 
 public sealed record StoredPayment(string Method, decimal Amount, decimal ReceivedAmount, decimal ChangeAmount);
 public sealed record StoredSaleResult(int Number, Guid Id);
+public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount);
 public sealed record StoredSaleItem(Guid ProductId, string ProductName, int Quantity, decimal UnitPrice, decimal Discount, decimal LineTotal);
 public sealed record StoredSale(
     int Number,
@@ -28,6 +29,9 @@ public interface IStoreDataStore
 {
     IReadOnlyList<Category> LoadCategories();
     IReadOnlyList<Product> LoadProducts();
+    Product? LoadProduct(Guid productId);
+    PagedResult<Product> SearchProducts(string? searchText, bool includeInactive, int skip, int take);
+    PagedResult<StockMovement> LoadStockMovements(Guid productId, int skip, int take);
     IReadOnlyList<StoredSale> LoadSales();
     IReadOnlyList<Customer> LoadCustomers();
     IReadOnlyList<StockMovement> LoadStockMovements();
