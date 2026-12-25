@@ -290,12 +290,23 @@ public static class StoreDataEndpoints
                 return contextError;
             }
 
-            var result = operations!.AdjustStock(
-                productId,
-                request.Quantity,
-                request.IsEntry,
-                request.Reason ?? string.Empty,
-                request.Observation ?? string.Empty);
+            OperationResult result;
+            try
+            {
+                result = operations!.AdjustStock(
+                    productId,
+                    request.Quantity,
+                    request.IsEntry,
+                    request.Reason ?? string.Empty,
+                    request.Observation ?? string.Empty);
+            }
+            catch (InvalidOperationException exception)
+            {
+                return Results.Problem(
+                    title: "Estoque alterado por outra operação",
+                    detail: exception.Message,
+                    statusCode: StatusCodes.Status409Conflict);
+            }
             if (!result.Succeeded)
             {
                 return InvalidOperation(result.Message);
@@ -336,9 +347,11 @@ public static class StoreDataEndpoints
                 items = movements.Items
             });
         });
+
+        api.MapCommercialEndpoints();
     }
 
-    private static IResult? TryCreateOperationsService(
+    internal static IResult? TryCreateOperationsService(
         ClaimsPrincipal user,
         IStoreDataStore dataStore,
         IAccountStore accountStore,
@@ -380,7 +393,7 @@ public static class StoreDataEndpoints
         product.CreatedAt,
         product.UpdatedAt);
 
-    private static bool TryGetPaging(int page, int pageSize, out int skip)
+    internal static bool TryGetPaging(int page, int pageSize, out int skip)
     {
         var offset = ((long)page - 1) * pageSize;
         if (page < 1 || pageSize < 1 || pageSize > MaximumPageSize || offset > int.MaxValue)
@@ -392,11 +405,11 @@ public static class StoreDataEndpoints
         return true;
     }
 
-    private static IResult InvalidRequest() => Results.Problem(
+    internal static IResult InvalidRequest() => Results.Problem(
         title: "Corpo da requisição inválido",
         statusCode: StatusCodes.Status400BadRequest);
 
-    private static IResult InvalidOperation(string message) => Results.Problem(
+    internal static IResult InvalidOperation(string message) => Results.Problem(
         title: "Operação não permitida",
         detail: message,
         statusCode: StatusCodes.Status400BadRequest);

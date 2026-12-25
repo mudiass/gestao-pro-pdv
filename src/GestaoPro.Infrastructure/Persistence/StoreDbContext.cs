@@ -80,10 +80,14 @@ public class StoreDbContext(DbContextOptions options) : DbContext(options)
         {
             entity.HasKey(item => item.Id);
             entity.HasIndex(item => item.Number).IsUnique();
+            entity.HasIndex(item => item.IdempotencyKey).IsUnique()
+                .HasFilter("\"IdempotencyKey\" IS NOT NULL");
             entity.HasIndex(item => item.CreatedAt);
             entity.HasIndex(item => item.CustomerId);
             entity.Property(item => item.OperatorName).HasMaxLength(120);
             entity.Property(item => item.Status).HasMaxLength(30);
+            entity.Property(item => item.IdempotencyKey).HasMaxLength(100);
+            entity.Property(item => item.IdempotencyRequestHash).HasMaxLength(64);
             entity.Property(item => item.CancellationReason).HasMaxLength(500);
             entity.HasOne<CashSession>()
                 .WithMany()

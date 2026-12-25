@@ -13,6 +13,8 @@ public sealed class Sale
     public string PaymentMethod { get; set; } = string.Empty;
     public decimal AmountReceived { get; set; }
     public string Status { get; set; } = "Concluída";
+    public string? IdempotencyKey { get; set; }
+    public string? IdempotencyRequestHash { get; set; }
     public DateTime? CancelledAt { get; set; }
     public string CancellationReason { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }

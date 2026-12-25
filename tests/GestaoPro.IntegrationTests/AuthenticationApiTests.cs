@@ -41,7 +41,11 @@ public sealed class AuthenticationApiTests
         await LoginAsync(client, "operador", "senha-operador-123");
 
         var adminRouteResponse = await client.GetAsync("/api/v1/auth/users");
+        var auditResponse = await client.GetAsync("/api/v1/audit");
+        var stockReportResponse = await client.GetAsync("/api/v1/reports/stock");
         Assert.Equal(HttpStatusCode.Forbidden, adminRouteResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, auditResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, stockReportResponse.StatusCode);
 
         await AddCsrfHeaderAsync(client);
         var logoutResponse = await client.PostAsync("/api/v1/auth/logout", content: null);
@@ -267,6 +271,179 @@ public sealed class AuthenticationApiTests
         var response = await client.GetAsync("/api/v1/products?page=1&pageSize=10");
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CommercialApi_ShouldSupportCustomerSaleCashDashboardReportsAndAudit()
+    {
+        var dataStore = new SqliteStoreDataStore(Guid.NewGuid());
+        try
+        {
+            var product = new Product
+            {
+                Name = "Café",
+                Sku = "CAFE-001",
+                CostPrice = 8,
+                SalePrice = 15,
+                StockQuantity = 10
+            };
+            dataStore.AddProduct(product, "Setup");
+
+            using var factory = new AuthenticationApiFactory(dataStore: dataStore);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost")
+            });
+            var openApiResponse = await client.GetAsync("/openapi/v1.json");
+            var openApiDocument = await openApiResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, openApiResponse.StatusCode);
+            Assert.Contains("/api/v1/sales", openApiDocument, StringComparison.Ordinal);
+            await LoginAsync(client, "ana", "senha-admin-123");
+            await AddCsrfHeaderAsync(client);
+
+            var customerResponse = await client.PostAsJsonAsync("/api/v1/customers", new
+            {
+                name = "Maria Silva",
+                phone = "11999990000",
+                email = "maria@example.com",
+                document = "12345678900"
+            });
+            Assert.Equal(HttpStatusCode.Created, customerResponse.StatusCode);
+            using var customerDocument = JsonDocument.Parse(await customerResponse.Content.ReadAsStringAsync());
+            var customerId = customerDocument.RootElement.GetProperty("id").GetGuid();
+            var customerListResponse = await client.GetAsync("/api/v1/customers?q=Maria&page=1&pageSize=10");
+            Assert.Equal(HttpStatusCode.OK, customerListResponse.StatusCode);
+
+            var openResponse = await client.PostAsJsonAsync("/api/v1/cash/sessions", new { openingAmount = 100m });
+            Assert.Equal(HttpStatusCode.Created, openResponse.StatusCode);
+            using var cashDocument = JsonDocument.Parse(await openResponse.Content.ReadAsStringAsync());
+            var cashSessionId = cashDocument.RootElement.GetProperty("id").GetGuid();
+
+            client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString("N"));
+            var saleResponse = await client.PostAsJsonAsync("/api/v1/sales", new
+            {
+                items = new[] { new { productId = product.Id, quantity = 2, discount = 0m } },
+                payments = new[] { new { method = "Dinheiro", amount = 30m, receivedAmount = 40m } },
+                discount = 0m,
+                customerId
+            });
+            Assert.Equal(HttpStatusCode.Created, saleResponse.StatusCode);
+            using var saleDocument = JsonDocument.Parse(await saleResponse.Content.ReadAsStringAsync());
+            var saleId = saleDocument.RootElement.GetProperty("id").GetGuid();
+
+            var salesResponse = await client.GetAsync("/api/v1/sales?page=1&pageSize=10");
+            var customerHistoryResponse = await client.GetAsync($"/api/v1/customers/{customerId}/sales?page=1&pageSize=10");
+            var reportResponse = await client.GetAsync("/api/v1/reports/sales");
+            var bestSellersResponse = await client.GetAsync("/api/v1/reports/best-sellers");
+            var dashboardResponse = await client.GetAsync("/api/v1/dashboard");
+            Assert.Equal(HttpStatusCode.OK, salesResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, customerHistoryResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, reportResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, bestSellersResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, dashboardResponse.StatusCode);
+            using var reportDocument = JsonDocument.Parse(await reportResponse.Content.ReadAsStringAsync());
+            Assert.Equal(1, reportDocument.RootElement.GetProperty("saleCount").GetInt32());
+            Assert.Equal(30m, reportDocument.RootElement.GetProperty("total").GetDecimal());
+
+            var movementResponse = await client.PostAsJsonAsync(
+                $"/api/v1/cash/sessions/{cashSessionId}/movements",
+                new { type = "Suprimento", amount = 5m, reason = "Troco" });
+            Assert.Equal(HttpStatusCode.Created, movementResponse.StatusCode);
+
+            var cancelResponse = await client.PostAsJsonAsync(
+                $"/api/v1/sales/{saleDocument.RootElement.GetProperty("number").GetInt32()}/cancel",
+                new { reason = "Venda lançada para conferência" });
+            Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
+            Assert.Equal(10, dataStore.LoadProduct(product.Id)!.StockQuantity);
+
+            var closeResponse = await client.PostAsJsonAsync(
+                $"/api/v1/cash/sessions/{cashSessionId}/close",
+                new { countedAmount = 105m });
+            Assert.Equal(HttpStatusCode.OK, closeResponse.StatusCode);
+            using var closedCashDocument = JsonDocument.Parse(await closeResponse.Content.ReadAsStringAsync());
+            Assert.Equal(0m, closedCashDocument.RootElement.GetProperty("difference").GetDecimal());
+
+            var auditResponse = await client.GetAsync("/api/v1/audit?page=1&pageSize=100");
+            Assert.Equal(HttpStatusCode.OK, auditResponse.StatusCode);
+            using var auditDocument = JsonDocument.Parse(await auditResponse.Content.ReadAsStringAsync());
+            Assert.True(auditDocument.RootElement.GetProperty("totalCount").GetInt32() > 0);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/reports/cash-sessions")).StatusCode);
+
+            var saleDetailsResponse = await client.GetAsync($"/api/v1/sales/{saleId}");
+            Assert.Equal(HttpStatusCode.OK, saleDetailsResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/cash/sessions/current")).StatusCode);
+        }
+        finally
+        {
+            if (File.Exists(dataStore.DatabasePath))
+            {
+                File.Delete(dataStore.DatabasePath);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task SaleEndpoint_ShouldReplaySameIdempotencyKeyAndRejectDifferentPayload()
+    {
+        var dataStore = new SqliteStoreDataStore(Guid.NewGuid());
+        try
+        {
+            var product = new Product
+            {
+                Name = "Água",
+                Sku = "AGUA-001",
+                SalePrice = 10,
+                StockQuantity = 1
+            };
+            dataStore.AddProduct(product, "Setup");
+            dataStore.OpenCash(new CashSession
+            {
+                OpeningAmount = 0,
+                ExpectedAmount = 0,
+                OperatorName = "Setup",
+                OpenedAt = DateTime.Now
+            });
+
+            using var factory = new AuthenticationApiFactory(dataStore: dataStore);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost")
+            });
+            await LoginAsync(client, "ana", "senha-admin-123");
+            await AddCsrfHeaderAsync(client);
+            client.DefaultRequestHeaders.Add("Idempotency-Key", "sale-request-001");
+            var request = new
+            {
+                items = new[] { new { productId = product.Id, quantity = 1, discount = 0m } },
+                payments = new[] { new { method = "PIX", amount = 10m, receivedAmount = 10m } },
+                discount = 0m,
+                customerId = (Guid?)null
+            };
+
+            var first = await client.PostAsJsonAsync("/api/v1/sales", request);
+            var replay = await client.PostAsJsonAsync("/api/v1/sales", request);
+            var conflicting = await client.PostAsJsonAsync("/api/v1/sales", new
+            {
+                items = new[] { new { productId = product.Id, quantity = 1, discount = 1m } },
+                payments = new[] { new { method = "PIX", amount = 9m, receivedAmount = 9m } },
+                discount = 0m,
+                customerId = (Guid?)null
+            });
+
+            Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+            Assert.Equal("true", replay.Headers.GetValues("Idempotency-Replayed").Single());
+            Assert.Equal(HttpStatusCode.Conflict, conflicting.StatusCode);
+            Assert.Single(dataStore.LoadSales());
+            Assert.Equal(0, dataStore.LoadProduct(product.Id)!.StockQuantity);
+        }
+        finally
+        {
+            if (File.Exists(dataStore.DatabasePath))
+            {
+                File.Delete(dataStore.DatabasePath);
+            }
+        }
     }
 
     private static async Task LoginAsync(HttpClient client, string username, string password)
