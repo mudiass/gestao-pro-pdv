@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GestaoPro.Application\GestaoPro.Application.csproj" />
+    <ProjectReference Include="..\GestaoPro.Contracts\GestaoPro.Contracts.csproj" />
+    <ProjectReference Include="..\GestaoPro.Infrastructure\GestaoPro.Infrastructure.csproj" />
+    <ProjectReference Include="..\GestaoPro.PostgresMigrations\GestaoPro.PostgresMigrations.csproj" />
+  </ItemGroup>
+
+</Project>

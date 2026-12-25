@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.idea/
+artifacts/
+*.user
+*.suo
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*

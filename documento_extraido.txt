@@ -1,0 +1,679 @@
+GESTÃOPRO
+ESPECIFICAÇÃO FUNCIONALE DESIGN SYSTEM
+Sistema desktop de gestão comercial para pequenos e médios estabelecimentos
+Imagem conceitual de direção visual. Valores e dados exibidos são ilustrativos.
+Versão 1.0  |  14 de novembro de 2026  |  Documento-base para desenvolvimento
+Controle do documento
+Campo
+Definição
+Produto
+GestãoPro (nome provisório; validar disponibilidade de marca e domínio antes da comercialização)
+Tipo
+Aplicação desktop para Windows
+Público-alvo
+Pequenas lojas, papelarias, lojas de roupas, mercados de bairro e comércios em geral
+Modelo comercial
+Licença perpétua e assinatura mensal; recursos de cobrança e ativação entram em fase posterior
+Versão do documento
+1.0
+Status
+Especificação inicial aprovada para iniciar o MVP
+Premissas
+Operação local-first, um computador/caixa na primeira versão; arquitetura preparada para expansão
+Como usar esta especificação
+Este documento define o comportamento esperado do produto e sua direção visual. Ele não substitui decisões técnicas detalhadas durante a implementação. Requisitos marcados como MVP devem ser priorizados. Itens futuros não devem bloquear a primeira versão.
+Sumário
+1. Visão do produto e objetivos
+2. Escopo do MVP e fora de escopo
+3. Perfis de usuário e permissões
+4. Requisitos funcionais
+5. Regras de negócio
+6. Requisitos não funcionais
+7. Design system e identidade visual
+8. Especificação das telas
+9. Fluxos principais
+10. Modelo de dados inicial
+11. Arquitetura e organização do código
+12. Segurança, backup e privacidade
+13. Testes e critérios de aceite
+14. Roadmap de implementação
+15. Estratégia de comercialização
+16. Decisões em aberto e checklist para começar
+1. Visão do produto e objetivos
+O GestãoPro é um sistema desktop de gestão comercial que centraliza operações essenciais de uma pequena empresa: cadastro de produtos, controle de estoque, vendas no PDV, clientes, caixa e relatórios. A aplicação deve ser simples para o operador, clara para o proprietário e confiável no registro das movimentações.
+1.1 Objetivo principal
+Permitir que um estabelecimento registre vendas e acompanhe seus produtos e resultados em uma única aplicação Windows, com persistência local de dados e interface consistente.
+1.2 Objetivos específicos
+Reduzir erros de cálculo e de registro de vendas.
+Manter o estoque atualizado a partir das entradas, saídas e vendas.
+Facilitar a consulta de produtos por nome ou código de barras.
+Registrar abertura, movimentação e fechamento de caixa.
+Apresentar indicadores simples para apoiar decisões do comerciante.
+Preparar a base técnica para licenciamento e assinatura em versões futuras.
+1.3 Princípios do produto
+Priorizar tarefas frequentes e poucos cliques.
+Não perder uma venda por falha de interface; validar antes de confirmar.
+Exibir mensagens claras e acionáveis.
+Manter histórico auditável das operações relevantes.
+Não apresentar dados fictícios como se fossem dados reais da loja.
+2. Escopo do MVP e fora de escopo
+2.1 Incluído no MVP
+Módulo
+Entrega mínima
+Autenticação local
+Login simples e perfis Administrador/Operador; opção de sessão local controlada.
+Dashboard
+Resumo do dia, total vendido, quantidade de vendas, produtos com estoque baixo e atalhos.
+Produtos
+CRUD, SKU/código interno, código de barras opcional, descrição, categoria, custo, preço e estoque mínimo.
+Estoque
+Entrada e saída manual com motivo; histórico de movimentações; saldo atual.
+PDV
+Busca de produto, inclusão no carrinho, alteração de quantidade, desconto autorizado, total, forma de pagamento e conclusão.
+Caixa
+Abertura com saldo inicial, registro de entradas/saídas e fechamento com valor esperado e informado.
+Clientes
+Cadastro básico e consulta do histórico de compras.
+Relatórios
+Vendas por período, produtos mais vendidos, posição de estoque e resumo do caixa.
+Configurações
+Dados da loja, preferências básicas, usuários e backup manual.
+2.2 Fora do MVP (planejado)
+Emissão fiscal NFC-e/NF-e e integração com SEFAZ.
+Integração direta com adquirentes, TEF, PIX dinâmico ou conciliação bancária.
+Sincronização em nuvem, múltiplas filiais e múltiplos caixas simultâneos.
+Aplicativo mobile, painel web e acesso remoto.
+Integração com marketplaces, e-commerce e contabilidade.
+Gestão avançada de compras, fornecedores, contas a pagar/receber e comissão.
+Ativação online automática, portal do assinante e cobrança recorrente.
+Importante — O MVP é um controle comercial interno, não um emissor fiscal. A venda registrada no sistema não substitui documento fiscal obrigatório. A comercialização deve deixar essa limitação explícita.
+3. Perfis de usuário e permissões
+Perfil
+Permissões principais
+Restrições sugeridas
+Administrador
+Acesso a todos os módulos; gerenciar usuários; editar produtos; ajustar estoque; aplicar descontos; consultar relatórios; configurar loja; executar backup.
+Ações críticas devem pedir confirmação e ser registradas no histórico.
+Operador
+Abrir/usar PDV; consultar produtos; cadastrar cliente simplificado; consultar vendas do próprio caixa.
+Não pode alterar custo, preço, usuários, configurações, excluir vendas ou fazer ajuste de estoque sem autorização.
+A autenticação do MVP será local. Senhas não podem ser armazenadas em texto puro; usar hash seguro com salt. O desenho de permissões deve ficar centralizado para não depender apenas de esconder botões na interface.
+4. Requisitos funcionais
+ID
+Requisito
+Descrição
+Prioridade
+RF-001
+Autenticação
+O sistema deve permitir que um usuário autorizado entre com usuário e senha.
+MVP
+RF-002
+Dashboard
+O sistema deve apresentar indicadores do dia e alertas de estoque baixo.
+MVP
+RF-003
+Cadastro de produto
+O administrador deve cadastrar, editar, consultar e inativar produtos.
+MVP
+RF-004
+Código de barras
+O sistema deve permitir informar e pesquisar código de barras; leitor USB que simula teclado deve funcionar no campo de busca.
+MVP
+RF-005
+Categoria
+O sistema deve permitir organizar produtos por categoria.
+MVP
+RF-006
+Movimentação de estoque
+O administrador deve registrar entrada e saída com quantidade, motivo, data e usuário.
+MVP
+RF-007
+Busca no PDV
+O operador deve localizar produtos por nome, SKU ou código de barras.
+MVP
+RF-008
+Carrinho
+O operador deve adicionar, remover e alterar quantidade de itens antes da finalização.
+MVP
+RF-009
+Desconto
+O sistema deve permitir desconto por item ou venda, respeitando permissão e limite configurável.
+MVP
+RF-010
+Pagamento
+O sistema deve registrar forma de pagamento e valor recebido; dinheiro deve calcular troco.
+MVP
+RF-011
+Conclusão da venda
+Ao confirmar a venda, o sistema deve gravar venda/itens/pagamentos e baixar o estoque em uma única transação.
+MVP
+RF-012
+Cancelamento/estorno
+O administrador deve poder cancelar venda conforme regra, registrando motivo e repondo estoque quando aplicável.
+MVP básico
+RF-013
+Abertura de caixa
+O operador deve abrir caixa informando valor inicial.
+MVP
+RF-014
+Movimentação de caixa
+O sistema deve registrar suprimento e sangria com motivo e usuário.
+MVP
+RF-015
+Fechamento de caixa
+O sistema deve calcular saldo esperado e permitir informar valor contado e diferença.
+MVP
+RF-016
+Clientes
+O sistema deve cadastrar e consultar clientes com dados mínimos e histórico de vendas.
+MVP
+RF-017
+Relatórios
+O administrador deve filtrar relatórios por período e exportar CSV.
+MVP
+RF-018
+Backup
+O administrador deve criar cópia de segurança do banco de dados e restaurá-la mediante confirmação.
+MVP
+RF-019
+Configuração da loja
+O administrador deve configurar nome, documento opcional, endereço e contatos exibidos em relatórios.
+MVP
+RF-020
+Auditoria
+O sistema deve registrar operações críticas com usuário, data/hora, entidade e resumo da ação.
+MVP
+5. Regras de negócio
+ID
+Regra
+RN-001
+Preço de venda deve ser maior ou igual a zero; custo não pode ser negativo.
+RN-002
+Não permitir concluir venda com carrinho vazio.
+RN-003
+Não permitir quantidade igual ou inferior a zero.
+RN-004
+Por padrão, bloquear venda acima do estoque disponível. O administrador poderá habilitar venda com estoque negativo em configuração futura; no MVP, manter bloqueado.
+RN-005
+O total do item é quantidade × preço unitário − desconto do item.
+RN-006
+O total da venda é a soma dos itens − desconto geral + acréscimos aplicáveis (se implementados).
+RN-007
+O valor recebido em dinheiro deve ser maior ou igual ao total em dinheiro; troco = recebido − valor devido.
+RN-008
+Pagamento misto deve ser modelado para permitir mais de uma forma de pagamento, mesmo que a interface inicial seja simples.
+RN-009
+A venda e a baixa de estoque devem ser persistidas atomicamente; se uma etapa falhar, reverter a operação.
+RN-010
+Toda movimentação manual de estoque exige motivo.
+RN-011
+Venda concluída não deve ser apagada fisicamente; correções devem usar cancelamento/estorno auditável.
+RN-012
+Fechamento de caixa deve comparar saldo esperado com valor contado e registrar diferença.
+RN-013
+Produtos inativados não podem ser adicionados a novas vendas, mas devem permanecer no histórico.
+RN-014
+Relatórios devem respeitar o intervalo de datas informado e exibir claramente o período consultado.
+RN-015
+Valores monetários devem usar decimal, nunca float/double para cálculos financeiros.
+6. Requisitos não funcionais
+ID
+Requisito
+Critério inicial
+RNF-001
+Plataforma
+Windows 10/11 x64; validar matriz de suporte no momento da publicação.
+RNF-002
+Tecnologia
+C# com .NET 10 LTS e WPF; confirmar disponibilidade do SDK/runtime na máquina de desenvolvimento.
+RNF-003
+Banco local
+SQLite com Entity Framework Core; migrações versionadas.
+RNF-004
+Desempenho
+Busca local de produto deve responder em até 1 segundo em base de teste de 10 mil produtos em máquina de referência.
+RNF-005
+Usabilidade
+Operações comuns do PDV devem ser realizadas por teclado e mouse; foco inicial automático no campo de busca.
+RNF-006
+Resiliência
+Erros devem ser registrados em log e apresentados sem encerrar inesperadamente a aplicação.
+RNF-007
+Integridade
+Operações críticas devem usar transações e restrições de integridade no banco.
+RNF-008
+Segurança
+Senhas com hash seguro; controle de autorização no serviço de aplicação; dados locais protegidos conforme recursos do Windows.
+RNF-009
+Backup
+Backup manual com indicação de data, destino e resultado; nunca sobrescrever o único backup sem confirmação.
+RNF-010
+Manutenibilidade
+Separação em camadas, MVVM, injeção de dependência e testes automatizados.
+RNF-011
+Acessibilidade
+Contraste adequado, fontes legíveis, foco visível e não depender somente de cor para comunicar status.
+RNF-012
+Atualização
+Instalador e mecanismo de atualização serão definidos antes da primeira distribuição comercial.
+7. Design system e identidade visual
+Direção visual: software comercial moderno, confiável e limpo. A interface deve parecer profissional sem excesso de efeitos. O azul transmite confiança; branco e cinzas organizam os dados; verde indica sucesso; âmbar indica atenção; vermelho indica erro ou ação destrutiva.
+7.1 Marca
+Elemento
+Diretriz
+Nome de trabalho
+GestãoPro — confirmar marca, domínio e disponibilidade legal antes de publicar.
+Assinatura
+Seu negócio sempre no controle.
+Personalidade
+Confiável, simples, eficiente, profissional.
+Logo
+Símbolo geométrico simples que combine gráfico de crescimento e/ou caixa/loja; logotipo GestãoPro. Não usar marca de terceiros.
+7.2 Paleta de cores
+Token
+Hex
+Uso
+Primary 900
+#102A56
+Barra lateral, títulos fortes, cabeçalho.
+Primary 700
+#1459A6
+Botões primários, links, seleção.
+Primary 500
+#2383E8
+Ações secundárias e destaques.
+Primary 100
+#EAF2FF
+Fundos de seleção e painéis informativos.
+Background
+#F5F7FB
+Fundo geral da aplicação.
+Surface
+#FFFFFF
+Cards, formulários e tabelas.
+Text
+#263246
+Texto principal.
+Muted
+#718096
+Rótulos e informações auxiliares.
+Success
+#16A34A
+Concluído, estoque normal, confirmação.
+Warning
+#F59E0B
+Estoque baixo, atenção.
+Danger
+#DC2626
+Erro, cancelamento, ação destrutiva.
+Border
+#DCE3ED
+Divisórias, contornos e tabelas.
+7.3 Tipografia
+Uso
+Fonte sugerida
+Tamanho
+Interface geral
+Segoe UI
+14 px (equivalente aproximado)
+Título de página
+Segoe UI Semibold
+24–28 px
+Título de seção
+Segoe UI Semibold
+18–20 px
+Rótulo/campo
+Segoe UI
+12–14 px
+Indicador/KPI
+Segoe UI Semibold
+26–32 px
+Tabela
+Segoe UI
+13–14 px
+7.4 Espaçamento, bordas e componentes
+Adotar escala de espaçamento de 4, 8, 12, 16, 24 e 32 unidades.
+Cards com raio de 10–12 px, borda discreta e sombra muito leve ou nenhuma.
+Botões com altura de 36–40 px; ação primária azul, secundária neutra, destrutiva vermelha.
+Campos com altura mínima de 38 px, rótulo visível, placeholder apenas como exemplo.
+Tabelas com cabeçalho contrastante, linhas alternadas suaves, ordenação e estados vazios.
+Ícones lineares consistentes (Fluent System Icons ou pacote equivalente); não misturar estilos.
+Estados de hover, foco, pressionado, desabilitado, carregando, sucesso e erro.
+Usar cor + texto/ícone para status, nunca apenas cor.
+7.5 Layout global
+Janela principal maximizada por padrão, com navegação lateral fixa à esquerda (aprox. 220–240 px), barra superior com título da página, loja/usuário e área de conteúdo. Em resoluções menores, permitir recolher a navegação lateral. Área de conteúdo com margens de 24 px.
+Região
+Comportamento
+Sidebar
+Logo no topo; Dashboard, PDV, Produtos, Estoque, Clientes, Financeiro/Caixa, Relatórios e Configurações; item atual destacado.
+Topbar
+Título/breadcrumb, nome da loja, usuário logado e menu de sessão.
+Conteúdo
+Cards, filtros e tabelas; largura fluida; rolagem vertical quando necessário.
+Feedback
+Toast para sucesso, mensagem junto ao campo para validação e diálogo para confirmação de ação destrutiva.
+8. Especificação das telas
+TEL-001 — Login
+Objetivo: identificar o usuário antes de liberar os módulos.
+Componentes: logotipo; campo usuário; campo senha; botão Entrar; mensagem de erro; versão do aplicativo.
+Comportamento: Enter envia formulário; senha mascarada; erro genérico para credencial inválida; bloquear tentativa repetida temporariamente em versão futura.
+Aceite: usuário válido entra; inválido não acessa; não exibir senha em logs.
+TEL-002 — Dashboard
+Objetivo: mostrar situação resumida da loja.
+Topo com saudação e período; cards: Vendas hoje, Número de vendas, Ticket médio, Produtos com estoque baixo; gráfico de vendas últimos 7 dias; lista de produtos mais vendidos; alertas e atalhos para Nova venda/Cadastrar produto.
+Os indicadores devem vir do banco real. Estado vazio orienta a primeira ação. Filtros de período recalculam indicadores.
+Aceite: valores batem com vendas registradas e intervalo selecionado.
+TEL-003 — PDV / Frente de caixa
+Objetivo: registrar venda rapidamente.
+Campo de busca com foco inicial; busca por descrição/SKU/código de barras; lista de resultados; carrinho com produto, quantidade, preço, desconto e subtotal; total em destaque; botões remover/limpar; botão Finalizar venda.
+Atalhos sugeridos: F2 focar busca; F3 adicionar item selecionado; Delete remover item selecionado; F4 finalizar; Esc fechar diálogo/limpar busca. Confirmar atalhos sem conflitar com controles WPF.
+Finalização abre modal de pagamento com forma, valor recebido, troco e botão Confirmar. Após sucesso, limpar carrinho e apresentar número da venda.
+Aceite: busca, carrinho, totais, pagamento, persistência e baixa de estoque corretos.
+TEL-004 — Pagamento
+Objetivo: registrar como o cliente pagou.
+Total devido; lista de pagamentos; forma (Dinheiro, Cartão de débito, Cartão de crédito, PIX, Outros); valor; adicionar pagamento; valor restante; troco quando dinheiro; Confirmar e Voltar.
+Permitir pagamento dividido. Não confirmar enquanto houver saldo pendente ou valor inválido. No MVP, não processar transação financeira real; apenas registrar forma declarada.
+Aceite: soma dos pagamentos cobre total; troco correto; operação persistida uma única vez.
+TEL-005 — Produtos
+Objetivo: administrar catálogo.
+Tabela com código, descrição, categoria, preço, estoque e status; busca; filtros; Novo, Editar, Inativar; formulário de produto com custo, preço, código de barras, estoque mínimo e categoria.
+Validar campos; impedir duplicidade de código de barras quando preenchido; produtos usados em vendas são inativados, não excluídos fisicamente.
+Aceite: CRUD/inativação e busca funcionam; valores persistem após reiniciar.
+TEL-006 — Estoque
+Objetivo: acompanhar saldo e movimentações.
+Cards: itens cadastrados, itens abaixo do mínimo; tabela de produtos com saldo/status; ação Entrada, Saída e Histórico; formulário com quantidade, motivo e observação.
+Movimentação manual deve registrar usuário/data/hora e atualizar saldo transacionalmente. Não permitir saldo negativo.
+Aceite: saldo e histórico permanecem coerentes.
+TEL-007 — Clientes
+Objetivo: manter cadastro básico e consultar compras.
+Lista com nome, telefone, e-mail e documento opcional; busca; Novo/Editar/Inativar; tela de detalhes com histórico de vendas.
+Cadastro de cliente pode ser opcional durante a venda. Coletar somente dados necessários; documento não obrigatório no MVP.
+Aceite: cliente pode ser associado a uma venda e histórico é consultável.
+TEL-008 — Caixa
+Objetivo: controlar turno de operação.
+Estado do caixa (aberto/fechado); abertura com valor inicial; resumo de vendas por forma; suprimento/sangria; fechamento com valor esperado, valor contado e diferença.
+Não permitir duas aberturas simultâneas para o mesmo caixa. Fechamento deve registrar operador, horários e valores.
+Aceite: caixa fechado não aceita novas vendas até nova abertura.
+TEL-009 — Relatórios
+Objetivo: oferecer visão gerencial simples.
+Menu de relatórios: vendas por período, produtos mais vendidos, estoque atual, movimentações de estoque e fechamento de caixa; filtros de data; exportar CSV.
+Exibir período e critérios usados. Relatórios não devem alterar dados. CSV em UTF-8.
+Aceite: resultados conciliam com registros de origem.
+TEL-010 — Configurações
+Objetivo: configurar a instalação.
+Dados da loja; usuários/perfis; preferências; backup e restauração; sobre/versão.
+Ações administrativas exigem perfil Administrador. Restaurar backup exige confirmação explícita e cópia de segurança atual antes da substituição.
+Aceite: configurações persistem; backup pode ser validado e restaurado.
+9. Fluxos principais
+9.1 Fluxo de venda
+Operador entra no sistema e abre o caixa informando o saldo inicial.
+Acessa PDV; o cursor já fica no campo de busca.
+Pesquisa produto por nome, SKU ou código de barras e adiciona ao carrinho.
+Ajusta quantidade; sistema valida estoque e recalcula subtotal/total.
+Seleciona Finalizar; sistema apresenta o total e as formas de pagamento.
+Registra um ou mais pagamentos; sistema calcula eventual troco.
+Confirma; aplicação grava venda, itens, pagamentos, movimentações de estoque e movimento de caixa em transação.
+Exibe confirmação com número da venda; carrinho é limpo.
+9.2 Fluxo de entrada de estoque
+Administrador abre Estoque e seleciona Entrada.
+Seleciona produto, quantidade e motivo; informa observação opcional.
+Sistema valida quantidade positiva e salva movimento.
+Saldo do produto é atualizado e histórico recebe o registro.
+9.3 Fluxo de fechamento de caixa
+Operador solicita fechamento.
+Sistema calcula saldo esperado com base na abertura e movimentos registrados.
+Operador informa valor contado por forma ou total, conforme implementação do MVP.
+Sistema apresenta diferença; operador confirma.
+Fechamento é salvo e o caixa passa para estado fechado.
+10. Modelo de dados inicial
+Modelo lógico sugerido para o MVP. A implementação deve usar chaves primárias, índices, restrições e datas em formato consistente. Dinheiro deve ser armazenado como decimal (com mapeamento SQLite adequado, por exemplo inteiro em centavos para evitar imprecisão).
+Entidade
+Campos principais
+Relacionamentos / observações
+User
+Id, Name, Username, PasswordHash, Role, IsActive, CreatedAt
+Um usuário registra vendas, movimentos, caixa e auditoria.
+StoreSettings
+Id, StoreName, Document, Phone, Address, UpdatedAt
+Configuração local da instalação.
+Category
+Id, Name, IsActive
+Uma categoria possui vários produtos.
+Product
+Id, Sku, Barcode, Name, Description, CategoryId, CostPrice, SalePrice, StockQuantity, MinimumStock, IsActive, CreatedAt, UpdatedAt
+Barcode e SKU devem ter índices; barcode único quando informado.
+Customer
+Id, Name, Phone, Email, Document, IsActive, CreatedAt
+Cliente pode ter várias vendas.
+Sale
+Id, Number, CustomerId?, UserId, CashSessionId, Subtotal, Discount, Total, Status, CreatedAt, CancelledAt?, CancellationReason?
+Uma venda possui itens e pagamentos.
+SaleItem
+Id, SaleId, ProductId, ProductNameSnapshot, Quantity, UnitPrice, Discount, Total
+Snapshot preserva descrição/preço históricos.
+Payment
+Id, SaleId, Method, Amount, ReceivedAmount, ChangeAmount, CreatedAt
+Uma venda pode ter vários pagamentos.
+StockMovement
+Id, ProductId, UserId, Type, Quantity, Reason, ReferenceType?, ReferenceId?, CreatedAt
+Tipo: entrada, saída, venda, cancelamento/estorno.
+CashSession
+Id, UserId, OpeningAmount, ExpectedAmount, CountedAmount?, Difference?, OpenedAt, ClosedAt?, Status
+No MVP, um caixa ativo por instalação.
+CashMovement
+Id, CashSessionId, UserId, Type, Amount, Reason, CreatedAt
+Suprimento, sangria e outros ajustes autorizados.
+AuditLog
+Id, UserId, Action, EntityName, EntityId, Details, CreatedAt
+Registrar ações administrativas e eventos críticos.
+10.1 Integridade e transações
+Criar índices para Product.Name, Product.Sku, Product.Barcode, Sale.CreatedAt e StockMovement.ProductId/CreatedAt.
+Venda, itens, pagamentos, baixa de estoque e movimento de caixa devem ser gravados na mesma transação.
+Não apagar fisicamente vendas ou movimentações que componham histórico financeiro/estoque.
+Usar snapshot de nome e preço em SaleItem para preservar histórico mesmo que o cadastro seja alterado.
+11. Arquitetura e organização do código
+Arquitetura em camadas com MVVM na interface WPF. A camada de apresentação não deve acessar DbContext diretamente. Regras de negócio ficam em serviços/casos de uso e o acesso a dados fica na infraestrutura.
+Projeto
+Responsabilidade
+Dependências permitidas
+GestaoComercial.Desktop
+WPF, Views, ViewModels, navegação, recursos visuais e composição de dependências.
+Application; Infrastructure apenas no ponto de composição.
+GestaoComercial.Application
+Casos de uso, DTOs, interfaces, validações e serviços de aplicação.
+Core.
+GestaoComercial.Core
+Entidades, enums, regras invariantes e objetos de valor.
+Nenhuma camada externa.
+GestaoComercial.Infrastructure
+EF Core, SQLite, repositórios, migrações, backup e implementações técnicas.
+Application e Core.
+GestaoComercial.Tests
+Testes unitários e de integração.
+Projetos necessários para testar.
+11.1 Estrutura sugerida
+GestaoComercial/├── GestaoComercial.sln├── src/│   ├── GestaoComercial.Desktop/│   │   ├── Views/│   │   ├── ViewModels/│   │   ├── Controls/│   │   ├── Themes/│   │   ├── Converters/│   │   └── App.xaml│   ├── GestaoComercial.Application/│   │   ├── Abstractions/│   │   ├── Products/│   │   ├── Sales/│   │   ├── Inventory/│   │   ├── Cash/│   │   └── Reports/│   ├── GestaoComercial.Core/│   │   ├── Entities/│   │   ├── Enums/│   │   └── ValueObjects/│   └── GestaoComercial.Infrastructure/│       ├── Persistence/│       ├── Repositories/│       ├── Services/│       └── Migrations/└── tests/    ├── GestaoComercial.UnitTests/    └── GestaoComercial.IntegrationTests/
+11.2 Bibliotecas e padrões
+Item
+Diretriz
+WPF
+Interface desktop Windows.
+MVVM
+Separar View, ViewModel e lógica de apresentação.
+CommunityToolkit.Mvvm
+Opcional/recomendado para comandos e propriedades observáveis.
+Microsoft.Extensions.DependencyInjection
+Injeção de dependência.
+EF Core + SQLite
+Persistência e migrações.
+FluentValidation ou validação própria
+Validar entrada na camada Application.
+Serilog ou ILogger
+Logs estruturados; não incluir senha ou dados sensíveis.
+xUnit
+Testes automatizados.
+Compatibilidade — Definir a versão exata de cada pacote no início do repositório e mantê-la no controle de versão. Não instalar pacotes aleatórios sem verificar compatibilidade com .NET 10 e WPF.
+12. Segurança, backup e privacidade
+Armazenar o banco em diretório apropriado de dados do aplicativo do usuário, não dentro da pasta de instalação.
+Não armazenar senhas em texto puro; usar algoritmo de hash apropriado para senhas.
+Aplicar autorização no serviço de aplicação para cada operação privilegiada.
+Registrar auditoria para cancelamentos, ajustes de estoque, descontos especiais, fechamento de caixa e restauração de backup.
+Criar backup consistente do banco; validar integridade antes de considerar backup concluído.
+Orientar o usuário a manter cópia em unidade externa ou local seguro. A primeira versão não deve prometer backup em nuvem.
+Coletar somente dados pessoais necessários de clientes; preparar aviso de privacidade e procedimentos compatíveis com a LGPD antes da comercialização.
+Nunca incluir credenciais, dados reais de clientes ou informações comerciais em repositório público.
+13. Testes e critérios de aceite
+ID
+Cenário
+Resultado esperado
+CT-001
+Cadastrar produto válido
+Produto salvo e visível na listagem.
+CT-002
+Cadastrar código de barras duplicado
+Sistema impede duplicidade e explica o motivo.
+CT-003
+Adicionar produto com estoque insuficiente ao PDV
+Sistema bloqueia ou solicita ação conforme regra; no MVP deve bloquear conclusão.
+CT-004
+Concluir venda em dinheiro com valor maior
+Venda salva, troco calculado e estoque baixado.
+CT-005
+Concluir venda com pagamento dividido
+Soma de pagamentos cobre total e venda é registrada corretamente.
+CT-006
+Simular falha durante persistência da venda
+Transação é revertida; não pode haver baixa parcial de estoque.
+CT-007
+Registrar entrada/saída de estoque
+Saldo e histórico são atualizados corretamente.
+CT-008
+Fechar caixa com diferença
+Diferença fica registrada e consultável.
+CT-009
+Operador tenta editar custo do produto
+Acesso negado pela camada de aplicação.
+CT-010
+Reiniciar aplicação
+Dados persistidos continuam disponíveis.
+CT-011
+Criar e restaurar backup
+Banco restaurado é íntegro e a aplicação consegue abrir.
+CT-012
+Exportar relatório CSV
+Arquivo contém filtros/período e dados corretos.
+13.1 Definition of Done
+Requisito implementado conforme descrição e critérios de aceite.
+Validações e mensagens de erro incluídas.
+Testes relevantes executados e aprovados.
+Nenhum segredo ou dado pessoal real adicionado ao Git.
+Código revisado e commit com mensagem objetiva.
+Passos de uso ou alteração documentados quando necessário.
+14. Roadmap de implementação
+Fase
+Entregas
+Condição para avançar
+F0 — Preparação
+Verificar SDK/IDE; criar repositório; criar solução e projetos; configurar Git e testes.
+Solução compila e testes executam.
+F1 — Shell visual
+Tema, janela principal, sidebar, topbar, navegação e dashboard com dados de demonstração claramente identificados.
+Navegação consistente e responsiva em resoluções-alvo.
+F2 — Persistência
+SQLite, EF Core, entidades iniciais, migrações e seed apenas de demonstração.
+Banco criado e CRUD básico persiste.
+F3 — Catálogo/estoque
+Categorias, produtos, busca, entrada/saída e histórico.
+Testes de integridade de estoque aprovados.
+F4 — Caixa/PDV
+Abertura de caixa, carrinho, pagamentos, venda transacional e cancelamento controlado.
+Cenários críticos de venda aprovados.
+F5 — Clientes/relatórios
+Cadastro de clientes, consultas, relatórios e CSV.
+Relatórios conciliados com os dados.
+F6 — Qualidade/instalador
+Testes, logs, backup, tratamento de erros, instalador e documentação do usuário.
+Instalação limpa e fluxo de backup testados.
+F7 — Comercialização
+Definir termos, preço, suporte, licença e/ou assinatura; serviço de ativação e API quando necessário.
+Revisão técnica, jurídica, fiscal e de segurança concluída.
+Ordem recomendada para a primeira sessão de desenvolvimento: F0 e início de F1. Não iniciar pelo licenciamento ou por integração fiscal.
+15. Estratégia de comercialização
+15.1 Licença perpétua
+Pagamento único por licença de uso, com quantidade de computadores e condições claramente definidas.
+Definir política de atualização: por exemplo, atualizações corretivas incluídas e grandes versões conforme contrato.
+Ativação pode começar manual no piloto; não criar mecanismo de bloqueio sem fluxo de recuperação e suporte.
+A licença não deve ser confundida com transferência de propriedade do código-fonte.
+15.2 Assinatura mensal
+Planos e limites devem ser definidos depois de validar custos de infraestrutura e suporte.
+Assinatura exigirá API/backend para contas, status, cobrança e validação; não armazenar dados de cartão no aplicativo.
+Definir tolerância temporária offline, período de carência, cancelamento e exportação dos dados.
+O sistema local deve continuar protegendo os dados do comerciante mesmo em falha de internet.
+15.3 Preparação para marketplace
+Anúncio deve mostrar telas reais, requisitos, funcionalidades incluídas e limitações.
+Informar explicitamente que a primeira edição não emite NFC-e/NF-e, se essa função ainda não estiver homologada.
+Disponibilizar vídeo demonstrativo, manual rápido, política de suporte, licença e requisitos mínimos.
+Não prometer integração com equipamentos, impressoras ou leitores sem testes com modelos específicos.
+16. Decisões em aberto e checklist para começar
+Decisão
+Recomendação inicial
+Quando decidir
+Nome/marca
+GestãoPro provisório.
+Antes de publicar/vender.
+Versão .NET
+.NET 10 LTS.
+Na criação da solução.
+Banco
+SQLite local.
+Fase F0/F2.
+Arquitetura
+WPF + MVVM + camadas.
+Fase F0.
+Leitor de código de barras
+USB HID que envia caracteres como teclado.
+Teste de hardware antes do MVP.
+Impressora de recibo
+Adiar; definir modelos suportados após protótipo.
+Antes da fase de impressão.
+Fiscal
+Fora do MVP; avaliar requisitos legais e fornecedor especializado.
+Antes de oferecer emissão fiscal.
+Preço/planos
+Não definir sem validar custos, concorrência, suporte e público.
+Após MVP piloto.
+Checklist da primeira sessão
+Instalar/confirmar .NET SDK 10 e workload/recursos necessários para WPF.
+Confirmar IDE: Visual Studio Community ou VS Code com extensões C#; Visual Studio tende a facilitar o designer WPF.
+Criar pasta independente em ProjetosPessoais/GestaoComercial.
+Inicializar Git e criar solução com os projetos definidos.
+Configurar compilação para Windows (TargetFramework net10.0-windows e UseWPF true no projeto Desktop).
+Criar janela principal com sidebar, topbar e área de conteúdo.
+Aplicar tokens de cor, tipografia, espaçamento e estados definidos neste documento.
+Criar primeira tela Dashboard com dados demonstrativos identificados como demonstração.
+Executar build e registrar primeiro commit.
+Próximo marco — Ao final da primeira sessão, o projeto deve abrir uma janela WPF com navegação lateral funcional, tema GestãoPro e uma tela Dashboard inicial. Banco de dados e regras de venda podem vir na etapa seguinte.
+Anexo A — Referência visual
+A imagem abaixo é uma referência conceitual gerada para orientar a linguagem visual. Não representa uma implementação funcional nem define dados reais. As telas finais devem seguir as especificações de comportamento e componentes deste documento.
+Anexo B — Diretrizes para protótipos de tela
+Tela
+Composição visual obrigatória
+Ações principais
+Dashboard
+Sidebar azul-marinho; topbar branca; quatro cards KPI; gráfico central; painel de produtos mais vendidos e alertas.
+Nova venda, cadastrar produto, consultar relatório.
+PDV
+Layout de operação rápida: busca no topo, catálogo/lista à esquerda, carrinho à direita ou abaixo, total grande e área de pagamento evidente.
+Adicionar, alterar quantidade, remover, desconto autorizado, finalizar.
+Produtos
+Barra de busca e filtros; tabela limpa; botão Novo em destaque; formulário em painel/modal.
+Novo, editar, inativar, importar/exportar futuro.
+Estoque
+Cards de totais/alertas; tabela com saldo e mínimo; status textual; ações Entrada/Saída.
+Movimentar estoque e consultar histórico.
+Financeiro/Caixa
+Resumo de caixa aberto, total por forma, movimentos recentes e ação de fechar caixa.
+Abrir, suprimento, sangria, fechar.
+Relatórios
+Seletor de período, filtros simples, gráfico e tabela detalhada; exportação em CSV.
+Filtrar e exportar.

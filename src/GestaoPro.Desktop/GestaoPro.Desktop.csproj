@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>GestaoPro.Desktop</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GestaoPro.Application\GestaoPro.Application.csproj" />
+    <ProjectReference Include="..\GestaoPro.Contracts\GestaoPro.Contracts.csproj" />
+    <ProjectReference Include="..\GestaoPro.Core\GestaoPro.Core.csproj" />
+    <ProjectReference Include="..\GestaoPro.Infrastructure\GestaoPro.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
