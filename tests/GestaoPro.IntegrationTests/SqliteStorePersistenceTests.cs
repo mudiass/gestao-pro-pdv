@@ -1,4 +1,5 @@
 using GestaoPro.Application.Services;
+using GestaoPro.Core.Entities;
 using GestaoPro.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -108,6 +109,76 @@ public sealed class SqliteStorePersistenceTests
         {
             DeleteDatabase(firstStorePath);
             DeleteDatabase(secondStorePath);
+        }
+    }
+
+    [Fact]
+    public void CompleteSale_ShouldRejectOversellingFromStaleTerminalSnapshot()
+    {
+        var storeId = Guid.NewGuid();
+        var databasePath = GetStoreDatabasePath(storeId);
+        try
+        {
+            var setup = new StoreOperationsService(new SqliteStoreDataStore(storeId));
+            Assert.True(setup.AddProduct("Leite", "LEI-001", null, 3m, 10m, 1, 0).Succeeded);
+            Assert.True(setup.OpenCash(0m).Succeeded);
+            var productId = Assert.Single(setup.Products).Id;
+
+            var terminalOne = new StoreOperationsService(
+                new SqliteStoreDataStore(storeId), "Operador 1", "Operador");
+            var terminalTwo = new StoreOperationsService(
+                new SqliteStoreDataStore(storeId), "Operador 2", "Operador");
+            Assert.Equal(1, terminalOne.Products.Single().StockQuantity);
+            Assert.Equal(1, terminalTwo.Products.Single().StockQuantity);
+
+            var firstSale = terminalOne.CompleteSale(
+                [new SaleLineRequest(productId, 1)],
+                [new PaymentRequest("PIX", 10m, 10m)],
+                0m,
+                null);
+            var secondSale = Assert.Throws<InvalidOperationException>(() => terminalTwo.CompleteSale(
+                [new SaleLineRequest(productId, 1)],
+                [new PaymentRequest("PIX", 10m, 10m)],
+                0m,
+                null));
+
+            Assert.True(firstSale.Succeeded);
+            Assert.Contains("Estoque insuficiente", secondSale.Message);
+            var persisted = new SqliteStoreDataStore(storeId);
+            Assert.Equal(0, persisted.LoadProduct(productId)!.StockQuantity);
+            Assert.Single(persisted.LoadSales());
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [Fact]
+    public void CloseCash_ShouldReconcileMovementsCommittedByAnotherTerminal()
+    {
+        var storeId = Guid.NewGuid();
+        var databasePath = GetStoreDatabasePath(storeId);
+        try
+        {
+            var setup = new StoreOperationsService(new SqliteStoreDataStore(storeId));
+            Assert.True(setup.OpenCash(100m).Succeeded);
+            var firstTerminal = new StoreOperationsService(
+                new SqliteStoreDataStore(storeId), "Operador 1", "Operador");
+            var secondTerminal = new StoreOperationsService(
+                new SqliteStoreDataStore(storeId), "Operador 2", "Operador");
+
+            Assert.True(firstTerminal.AddCashMovement("Suprimento", 5m, "Troco").Succeeded);
+            var close = secondTerminal.CloseCash(105m);
+
+            Assert.True(close.Succeeded, close.Message);
+            var closedSession = Assert.Single(new SqliteStoreDataStore(storeId).LoadCashSessions());
+            Assert.Equal(105m, closedSession.ExpectedAmount);
+            Assert.Equal(0m, closedSession.Difference);
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
         }
     }
 

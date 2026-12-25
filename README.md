@@ -2,7 +2,7 @@
 
 Sistema desktop para gestão de pequenos negócios. A versão atualmente utilizável opera em um único PC com SQLite local e inclui cadastro e login local, perfis de administrador e operador, catálogo com categorias, leitura de código de barras no PDV, vendas com pagamentos divididos e descontos configuráveis, caixa, clientes, relatórios CSV, auditoria, configurações do negócio e backup/restauração do banco operacional.
 
-A operação em rede com vários terminais e PostgreSQL é a arquitetura-alvo aprovada e está em implementação incremental. A API tem autenticação central e armazenamento PostgreSQL; agora também expõe o primeiro conjunto de operações comerciais para catálogo e estoque. Vendas, clientes, caixa, relatórios, auditoria e a integração do Desktop ainda não estão disponíveis pela API, portanto o sistema ainda não está pronto para uso multi-terminal.
+A operação em rede com vários terminais e PostgreSQL é a arquitetura-alvo aprovada e está em implementação incremental. A API tem autenticação central, armazenamento PostgreSQL e agora expõe operações para catálogo, estoque, clientes, vendas, caixa, dashboard, relatórios e auditoria. O Desktop ainda opera exclusivamente no SQLite local e não consome a API; portanto o sistema ainda não está pronto para uso multi-terminal.
 
 As migrations do PostgreSQL ficam no projeto separado `GestaoPro.PostgresMigrations`; as migrations locais SQLite ficam em `GestaoPro.Infrastructure`. A migration do PostgreSQL **não é aplicada automaticamente**. Para gerar uma nova migration, defina `GESTAOPRO_POSTGRES_MIGRATIONS_CONNECTION` e rode:
 
@@ -20,7 +20,20 @@ Para executar a API, configure `ConnectionStrings__GestaoPro` com a conexão do 
 
 O fluxo autenticado fica em `/api/v1/auth`: obtenha um token antifalsificação em `GET /csrf`, envie-o no header `X-CSRF-TOKEN` em requisições mutáveis, use `POST /bootstrap` uma única vez (header `X-Bootstrap-Key`), `POST /login`, `POST /password/reset`, `GET /me`, `POST /logout` e as rotas administrativas `/users`. A sessão é cookie `Secure`, `HttpOnly`, `SameSite=Strict`, com validade máxima de 24 horas; login bloqueia após 5 falhas por 29 minutos. Rotas administrativas exigem o perfil Administrador; sessão revogada ou usuário inativo é invalidado no servidor.
 
-A API comercial inicial oferece `GET/POST /api/v1/categories`, `GET/POST/PUT /api/v1/products`, `PATCH /api/v1/products/{id}/active`, `GET /api/v1/inventory/products/{id}/movements` e `POST /api/v1/inventory/products/{id}/adjustments`. As consultas de produtos e movimentos são paginadas (máximo de 100 itens por página); o custo do produto não é retornado ao Operador. Para evitar cruzamento de dados, esta etapa exige um banco PostgreSQL isolado por loja. A migration e o armazenamento ainda não foram validados contra um servidor PostgreSQL real.
+A API comercial oferece:
+
+- Categorias: `GET/POST /api/v1/categories`.
+- Produtos: `GET/POST/PUT /api/v1/products`, `GET /api/v1/products/{id}` e `PATCH /api/v1/products/{id}/active`.
+- Estoque: `GET /api/v1/inventory/products/{id}/movements` e `POST /api/v1/inventory/products/{id}/adjustments`.
+- Clientes: `GET/POST /api/v1/customers`, `GET/PUT /api/v1/customers/{id}`, `PATCH /api/v1/customers/{id}/active` e `GET /api/v1/customers/{id}/sales`.
+- Caixa: `GET /api/v1/cash/sessions/current`, `GET/POST /api/v1/cash/sessions`, `POST /api/v1/cash/sessions/{id}/movements` e `POST /api/v1/cash/sessions/{id}/close`.
+- Vendas: `GET/POST /api/v1/sales`, `GET /api/v1/sales/{id}` e `POST /api/v1/sales/{number}/cancel`. Toda criação exige `Idempotency-Key`; repetir a mesma chave e conteúdo devolve a venda original, e reutilizá-la com outro conteúdo retorna `409 Conflict`.
+- Indicadores e relatórios: `GET /api/v1/dashboard`, `GET /api/v1/reports/sales`, `/best-sellers`, `/stock` e `/cash-sessions`.
+- Auditoria: `GET /api/v1/audit`.
+
+Listagens paginadas aceitam até 100 itens por página; o custo do produto não é retornado ao Operador. Administradores consultam os dados da loja; Operadores têm vendas e sessões de caixa limitadas às próprias operações. Escritas mutáveis exigem antifalsificação. A persistência serializa vendas por sessão de caixa e aplica alterações condicionais no estoque para rejeitar vendas concorrentes que excedam o saldo.
+
+Para evitar cruzamento de dados, a API exige um banco PostgreSQL isolado por loja. As migrations PostgreSQL foram geradas, mas ainda não foram aplicadas nem validadas contra um servidor PostgreSQL real. Backup/restauração PostgreSQL, integração do Desktop, testes multi-terminal em PostgreSQL e pipeline CI seguem pendentes. Parte das consultas comerciais ainda carrega dados para filtrar/paginar em memória, então os limites de desempenho da especificação ainda precisam ser medidos e otimizados.
 
 ## Requisitos e execução
 

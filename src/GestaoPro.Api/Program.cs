@@ -38,6 +38,7 @@ if (!string.IsNullOrEmpty(bootstrapKey) && Encoding.UTF8.GetByteCount(bootstrapK
 builder.Services.AddSingleton<IAccountStore>(new PostgresAccountStore(connectionString));
 builder.Services.AddSingleton<IStoreDataStore>(new PostgresStoreDataStore(connectionString));
 builder.Services.AddSingleton<AppAuthenticationService>();
+builder.Services.AddSingleton<DashboardService>();
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>

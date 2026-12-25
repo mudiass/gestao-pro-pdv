@@ -1,6 +1,204 @@
-@GestaoPro.Api_HostAddress = http://localhost:5127
+@api = http://localhost:5127
+@csrf = {{csrf.response.body.requestToken}}
 
-GET {{GestaoPro.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### Obter token antifalsificação
+# @name csrf
+GET {{api}}/api/v1/auth/csrf
 
-###
+### Entrar (substitua pelas credenciais provisionadas)
+# @name login
+POST {{api}}/api/v1/auth/login
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "username": "admin",
+  "password": "senha-configurada"
+}
+
+### Criar categoria
+# @name category
+POST {{api}}/api/v1/categories
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "name": "Mercearia"
+}
+
+### Consultar categorias
+GET {{api}}/api/v1/categories
+
+### Criar produto
+# @name product
+POST {{api}}/api/v1/products
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "name": "Café",
+  "sku": "CAFE-HTTP-001",
+  "barcode": "7890000000012",
+  "costPrice": 8.00,
+  "salePrice": 15.00,
+  "initialStock": 20,
+  "minimumStock": 3,
+  "description": "Café em pó",
+  "categoryId": "{{category.response.body.id}}"
+}
+
+### Listar produtos
+GET {{api}}/api/v1/products?q=Caf%C3%A9&page=1&pageSize=20
+
+### Ajustar estoque
+POST {{api}}/api/v1/inventory/products/{{product.response.body.id}}/adjustments
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "quantity": 2,
+  "isEntry": true,
+  "reason": "Reposição",
+  "observation": "Pedido de demonstração"
+}
+
+### Consultar movimentos de estoque
+GET {{api}}/api/v1/inventory/products/{{product.response.body.id}}/movements?page=1&pageSize=20
+
+### Cadastrar cliente
+# @name customer
+POST {{api}}/api/v1/customers
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "name": "Maria Silva",
+  "phone": "11999990000",
+  "email": "maria@example.com",
+  "document": "12345678900"
+}
+
+### Listar clientes
+GET {{api}}/api/v1/customers?q=Maria&page=1&pageSize=20
+
+### Consultar cliente
+GET {{api}}/api/v1/customers/{{customer.response.body.id}}
+
+### Atualizar cliente (Administrador)
+PUT {{api}}/api/v1/customers/{{customer.response.body.id}}
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "name": "Maria Silva",
+  "phone": "11988887777",
+  "email": "maria@example.com",
+  "document": "12345678900"
+}
+
+### Abrir caixa
+# @name cash
+POST {{api}}/api/v1/cash/sessions
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "openingAmount": 100.00
+}
+
+### Consultar caixa aberto
+GET {{api}}/api/v1/cash/sessions/current
+
+### Listar sessões de caixa
+GET {{api}}/api/v1/cash/sessions?page=1&pageSize=20
+
+### Registrar suprimento
+POST {{api}}/api/v1/cash/sessions/{{cash.response.body.id}}/movements
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "type": "Suprimento",
+  "amount": 5.00,
+  "reason": "Troco"
+}
+
+### Concluir venda (a chave torna a repetição segura)
+# @name sale
+POST {{api}}/api/v1/sales
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+Idempotency-Key: demo-sale-001
+
+{
+  "items": [
+    {
+      "productId": "{{product.response.body.id}}",
+      "quantity": 2,
+      "discount": 0
+    }
+  ],
+  "payments": [
+    {
+      "method": "Dinheiro",
+      "amount": 30.00,
+      "receivedAmount": 40.00
+    }
+  ],
+  "discount": 0,
+  "customerId": "{{customer.response.body.id}}"
+}
+
+### Listar vendas
+GET {{api}}/api/v1/sales?page=1&pageSize=20
+
+### Consultar venda
+GET {{api}}/api/v1/sales/{{sale.response.body.id}}
+
+### Histórico de compras do cliente
+GET {{api}}/api/v1/customers/{{customer.response.body.id}}/sales?page=1&pageSize=20
+
+### Inativar cliente (Administrador)
+PATCH {{api}}/api/v1/customers/{{customer.response.body.id}}/active
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "isActive": false
+}
+
+### Relatório de vendas
+GET {{api}}/api/v1/reports/sales?page=1&pageSize=20
+
+### Relatório de produtos mais vendidos (Administrador)
+GET {{api}}/api/v1/reports/best-sellers
+
+### Relatório de posição de estoque (Administrador)
+GET {{api}}/api/v1/reports/stock?page=1&pageSize=20
+
+### Dashboard
+GET {{api}}/api/v1/dashboard
+
+### Auditoria (Administrador)
+GET {{api}}/api/v1/audit?page=1&pageSize=50
+
+### Cancelar venda (Administrador; antes do fechamento do caixa)
+POST {{api}}/api/v1/sales/{{sale.response.body.number}}/cancel
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "reason": "Cancelamento de demonstração"
+}
+
+### Relatório de sessões de caixa
+GET {{api}}/api/v1/reports/cash-sessions
+
+### Fechar caixa (após o cancelamento da venda de demonstração)
+POST {{api}}/api/v1/cash/sessions/{{cash.response.body.id}}/close
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{
+  "countedAmount": 105.00
+}

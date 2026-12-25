@@ -3,7 +3,8 @@ using GestaoPro.Core.Entities;
 namespace GestaoPro.Application.Abstractions;
 
 public sealed record StoredPayment(string Method, decimal Amount, decimal ReceivedAmount, decimal ChangeAmount);
-public sealed record StoredSaleResult(int Number, Guid Id);
+public sealed record StoredSaleResult(int Number, Guid Id, bool WasReplay = false);
+public sealed record StoredIdempotentSale(StoredSale Sale, string RequestHash);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount);
 public sealed record StoredSaleItem(Guid ProductId, string ProductName, int Quantity, decimal UnitPrice, decimal Discount, decimal LineTotal);
 public sealed record StoredSale(
@@ -24,6 +25,8 @@ public sealed record StoredSale(
     IReadOnlyList<StoredSaleItem> Items,
     IReadOnlyList<StoredPayment> Payments);
 public sealed record SaleItemWrite(Guid ProductId, string ProductName, int Quantity, decimal UnitPrice, decimal Discount);
+public sealed class IdempotencyConflictException()
+    : InvalidOperationException("A chave de idempotência já foi usada com uma requisição diferente.");
 
 public interface IStoreDataStore
 {
@@ -33,6 +36,7 @@ public interface IStoreDataStore
     PagedResult<Product> SearchProducts(string? searchText, bool includeInactive, int skip, int take);
     PagedResult<StockMovement> LoadStockMovements(Guid productId, int skip, int take);
     IReadOnlyList<StoredSale> LoadSales();
+    StoredIdempotentSale? LoadSaleByIdempotencyKey(string idempotencyKey);
     IReadOnlyList<Customer> LoadCustomers();
     IReadOnlyList<StockMovement> LoadStockMovements();
     IReadOnlyList<CashMovement> LoadCashMovements();
@@ -45,10 +49,10 @@ public interface IStoreDataStore
     void AddProduct(Product product, string operatorName);
     void UpdateProduct(Product product, string operatorName);
     void SetProductActive(Guid productId, bool isActive, string operatorName);
-    void AdjustStock(Guid productId, int newStockQuantity, StockMovement movement);
+    void AdjustStock(Guid productId, StockMovement movement);
     void OpenCash(CashSession session);
     void AddCashMovement(CashMovement movement);
-    void CloseCash(CashSession session, decimal expectedAmount, decimal countedAmount);
+    decimal CloseCash(CashSession session, decimal countedAmount);
     StoredSaleResult CompleteSale(
         CashSession session,
         IReadOnlyList<SaleItemWrite> items,
@@ -58,7 +62,9 @@ public interface IStoreDataStore
         decimal total,
         Guid? customerId,
         string operatorName,
-        DateTime createdAt);
+        DateTime createdAt,
+        string? idempotencyKey = null,
+        string? idempotencyRequestHash = null);
     void CancelSale(Guid saleId, string reason, string operatorName, DateTime cancelledAt);
     void SaveCustomer(Customer customer, string operatorName);
     void SetCustomerActive(Guid customerId, bool isActive, string operatorName);

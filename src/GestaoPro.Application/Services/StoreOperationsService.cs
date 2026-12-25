@@ -315,7 +315,7 @@ public sealed class StoreOperationsService
             CreatedAt = DateTime.Now
         };
         var newStockQuantity = product.StockQuantity + movement.Quantity;
-        _dataStore?.AdjustStock(product.Id, newStockQuantity, movement);
+        _dataStore?.AdjustStock(product.Id, movement);
         product.StockQuantity = newStockQuantity;
         _stockMovements.Insert(0, movement);
         AddMemoryAudit("Ajuste de estoque", "Product", product.Id.ToString(),
@@ -346,7 +346,7 @@ public sealed class StoreOperationsService
         _dataStore?.SaveCustomer(customer, _operatorName);
         _customers.Add(customer);
         AddMemoryAudit("Cadastro", "Customer", customer.Id.ToString(), $"Cliente {name} cadastrado.");
-        return OperationResult.Success("Cliente cadastrado.");
+        return OperationResult.Success("Cliente cadastrado.", customer.Id);
     }
 
     public OperationResult UpdateCustomer(Customer updatedCustomer)
@@ -425,7 +425,7 @@ public sealed class StoreOperationsService
         _cashAdjustments = 0;
         _cashSessions.Insert(0, session);
         AddMemoryAudit("Abertura de caixa", "CashSession", session.Id.ToString(), $"Saldo inicial: {openingAmount:C2}.");
-        return OperationResult.Success("Caixa aberto com sucesso.");
+        return OperationResult.Success("Caixa aberto com sucesso.", session.Id);
     }
 
     public OperationResult AddCashMovement(string type, decimal amount, string reason)
@@ -464,7 +464,7 @@ public sealed class StoreOperationsService
         _cashMovements.Insert(0, movement);
         _cashAdjustments += type == "Suprimento" ? amount : -amount;
         AddMemoryAudit(type, "CashSession", movement.CashSessionId.ToString(), $"{amount:C2}: {movement.Reason}");
-        return OperationResult.Success($"{type} registrado.");
+        return OperationResult.Success($"{type} registrado.", movement.Id);
     }
 
     public OperationResult CloseCash(decimal countedAmount)
@@ -478,8 +478,7 @@ public sealed class StoreOperationsService
             return OperationResult.Failure("O valor contado não pode ser negativo.");
         }
 
-        var expectedCash = ExpectedCash;
-        _dataStore?.CloseCash(_openCashSession, expectedCash, countedAmount);
+        var expectedCash = _dataStore?.CloseCash(_openCashSession, countedAmount) ?? ExpectedCash;
         var difference = countedAmount - expectedCash;
         _openCashSession.ExpectedAmount = expectedCash;
         _openCashSession.CountedAmount = countedAmount;
@@ -513,7 +512,9 @@ public sealed class StoreOperationsService
         IReadOnlyCollection<SaleLineRequest> lines,
         IReadOnlyCollection<PaymentRequest> payments,
         decimal saleDiscount,
-        Guid? customerId)
+        Guid? customerId,
+        string? idempotencyKey = null,
+        string? idempotencyRequestHash = null)
     {
         if (_openCashSession is null)
         {
@@ -620,7 +621,13 @@ public sealed class StoreOperationsService
             total,
             customerId,
             _operatorName,
-            createdAt);
+            createdAt,
+            idempotencyKey,
+            idempotencyRequestHash);
+        if (persistedSale?.WasReplay == true)
+        {
+            return OperationResult.Success($"Venda #{persistedSale.Number} já havia sido registrada.", persistedSale.Id);
+        }
         var saleNumber = persistedSale?.Number ?? (_sales.Count == 0 ? 1 : _sales.Max(sale => sale.Number) + 1);
         var saleId = persistedSale?.Id ?? Guid.NewGuid();
         foreach (var line in saleProducts)
@@ -666,7 +673,9 @@ public sealed class StoreOperationsService
         AddMemoryAudit("Conclusão de venda", "Sale", sale.Id.ToString(),
             $"Venda #{sale.Number} concluída. Total: {total:C2}.");
         var change = paymentEntities.Sum(payment => payment.ChangeAmount);
-        return OperationResult.Success($"Venda #{saleNumber} concluída. Total: {total:C2}; troco: {change:C2}.");
+        return OperationResult.Success(
+            $"Venda #{saleNumber} concluída. Total: {total:C2}; troco: {change:C2}.",
+            saleId);
     }
 
     public OperationResult CancelSale(int saleNumber, string reason)
