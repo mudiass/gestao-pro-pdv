@@ -135,9 +135,16 @@ public abstract class EfCoreStoreDataStore : IStoreDataStore
         return db.CashSessions.AsNoTracking().FirstOrDefault(item => item.IsOpen);
     }
 
-    public decimal LoadCashSales(Guid cashSessionId)
+    public decimal LoadExpectedCash(Guid cashSessionId)
     {
         using var db = CreateContext();
+        var session = db.CashSessions.AsNoTracking().SingleOrDefault(item => item.Id == cashSessionId)
+            ?? throw new InvalidOperationException("A sessão de caixa não foi encontrada.");
+        if (!session.IsOpen)
+        {
+            return session.ExpectedAmount;
+        }
+
         var cashPayments =
             from payment in db.Payments.AsNoTracking()
             join sale in db.Sales.AsNoTracking() on payment.SaleId equals sale.Id
@@ -145,18 +152,14 @@ public abstract class EfCoreStoreDataStore : IStoreDataStore
                 sale.CashSessionId == cashSessionId &&
                 sale.Status == "Concluída"
             select payment.Amount;
-        return cashPayments
+        var cashSales = cashPayments
             .AsEnumerable()
             .Sum();
-    }
-
-    public decimal LoadCashMovementsTotal(Guid cashSessionId)
-    {
-        using var db = CreateContext();
-        return db.CashMovements.AsNoTracking()
+        var cashAdjustments = db.CashMovements.AsNoTracking()
             .Where(item => item.CashSessionId == cashSessionId)
             .AsEnumerable()
             .Sum(item => item.Type == "Suprimento" ? item.Amount : -item.Amount);
+        return session.OpeningAmount + cashSales + cashAdjustments;
     }
 
     public void AddCategory(Category category, string operatorName)

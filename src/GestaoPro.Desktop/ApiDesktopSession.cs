@@ -29,6 +29,30 @@ public sealed class ApiDesktopSession
 
     public HttpClient Http => _http;
 
+    public (bool Succeeded, bool HasAccount, string Message) GetBootstrapStatus()
+    {
+        try
+        {
+            var response = _http.GetAsync("/api/v1/auth/bootstrap/status").GetAwaiter().GetResult();
+            var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            if (!response.IsSuccessStatusCode)
+            {
+                return (false, true, AuthenticationResultFailure(response, body).Message);
+            }
+            var result = JsonSerializer.Deserialize<BootstrapStatusResponse>(body, _json)
+                ?? throw new InvalidOperationException("Resposta de status de cadastro inválida.");
+            return (true, result.HasAccount, string.Empty);
+        }
+        catch (HttpRequestException exception)
+        {
+            return (false, true, $"Não foi possível conectar à API: {exception.Message}");
+        }
+        catch (JsonException exception)
+        {
+            return (false, true, $"Resposta inválida da API: {exception.Message}");
+        }
+    }
+
     public AuthenticationResult Login(string username, string password)
     {
         try
@@ -110,23 +134,15 @@ public sealed class ApiDesktopSession
             }
             var result = JsonSerializer.Deserialize<BootstrapResponse>(body, _json)
                 ?? throw new InvalidOperationException("Resposta de cadastro inválida.");
-            var store = new StoreProfile
+            var login = Login(request.Username, request.Password);
+            if (!login.Succeeded || login.Store is null)
             {
-                Id = result.StoreId ?? Guid.Empty,
-                StoreName = request.StoreName,
-                BusinessType = request.BusinessType,
-                Document = request.Document,
-                Phone = request.Phone,
-                Address = request.Address
-            };
-            return new AuthenticationResult(
-                true,
-                "Cadastro concluído.",
-                request.OwnerName,
-                store,
-                result.RecoveryCode,
-                result.Username,
-                "Administrador");
+                return new AuthenticationResult(
+                    false,
+                    $"Conta criada, mas não foi possível iniciar a sessão. Tente entrar com seu usuário e senha. {login.Message}",
+                    IsInfrastructureFailure: login.IsInfrastructureFailure);
+            }
+            return login with { Message = "Cadastro concluído.", RecoveryCode = result.RecoveryCode };
         }
         catch (HttpRequestException exception)
         {
@@ -338,6 +354,7 @@ public sealed class ApiDesktopSession
     }
 
     private sealed record CsrfResponse(string? RequestToken);
+    private sealed record BootstrapStatusResponse(bool HasAccount);
     private sealed record LoginResponse(
         string? Username,
         string? OwnerName,

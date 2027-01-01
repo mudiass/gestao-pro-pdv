@@ -95,8 +95,21 @@ public sealed class LoginViewModel : ObservableViewModel
         }
         _authenticated = authenticated;
         _recoveryCodeIssued = recoveryCodeIssued;
-        HasAccount = hasAccount;
-        _isRegistrationMode = !hasAccount;
+        if (_api is null)
+        {
+            HasAccount = hasAccount;
+            _isRegistrationMode = !hasAccount;
+        }
+        else
+        {
+            var bootstrapStatus = _api.GetBootstrapStatus();
+            HasAccount = !bootstrapStatus.Succeeded || bootstrapStatus.HasAccount;
+            _isRegistrationMode = bootstrapStatus.Succeeded && !bootstrapStatus.HasAccount;
+            if (!bootstrapStatus.Succeeded)
+            {
+                _feedback = bootstrapStatus.Message;
+            }
+        }
         LoginCommand = new RelayCommand(_ => Login());
         RegisterCommand = new RelayCommand(_ => Register());
         ResetPasswordCommand = new RelayCommand(_ => ResetPassword());

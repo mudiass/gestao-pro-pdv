@@ -43,8 +43,7 @@ public interface IStoreDataStore
     IReadOnlyList<CashSession> LoadCashSessions();
     IReadOnlyList<AuditLog> LoadAuditLogs();
     CashSession? LoadOpenCashSession();
-    decimal LoadCashSales(Guid cashSessionId);
-    decimal LoadCashMovementsTotal(Guid cashSessionId);
+    decimal LoadExpectedCash(Guid cashSessionId);
     void AddCategory(Category category, string operatorName);
     void AddProduct(Product product, string operatorName);
     void UpdateProduct(Product product, string operatorName);

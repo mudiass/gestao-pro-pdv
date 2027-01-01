@@ -22,7 +22,10 @@ public sealed class ApiStoreDataStore : IStoreDataStore
         => Get<List<Category>>("/api/v1/categories") ?? [];
 
     public IReadOnlyList<Product> LoadProducts()
-        => SearchProducts(null, true, 0, 100).Items;
+        => GetAllPages<ApiProduct>(page =>
+                $"/api/v1/products?page={page}&pageSize=100&includeInactive=true")
+            .Select(ToProduct)
+            .ToArray();
 
     public Product? LoadProduct(Guid productId)
         => Get<Product>($"/api/v1/products/{productId}");
@@ -46,27 +49,47 @@ public sealed class ApiStoreDataStore : IStoreDataStore
     }
 
     public IReadOnlyList<StoredSale> LoadSales()
-        => GetPaged<ApiSale>("/api/v1/sales?page=1&pageSize=100").Items.Select(ToStoredSale).ToArray();
+        => GetAllPages<ApiSale>(page => $"/api/v1/sales?page={page}&pageSize=100")
+            .Select(ToStoredSale)
+            .ToArray();
 
     public StoredIdempotentSale? LoadSaleByIdempotencyKey(string idempotencyKey)
         => null;
 
     public IReadOnlyList<Customer> LoadCustomers()
-        => GetPaged<ApiCustomer>("/api/v1/customers?page=1&pageSize=100&includeInactive=true").Items.Select(ToCustomer).ToArray();
+        => GetAllPages<ApiCustomer>(page =>
+                $"/api/v1/customers?page={page}&pageSize=100&includeInactive=true")
+            .Select(ToCustomer)
+            .ToArray();
 
     public IReadOnlyList<StockMovement> LoadStockMovements()
-        => [];
+    {
+        var products = GetAllPages<ApiProduct>(page =>
+            $"/api/v1/products?page={page}&pageSize=100&includeInactive=true");
+        return products
+            .SelectMany(product => GetAllPages<ApiStockMovement>(page =>
+                $"/api/v1/inventory/products/{product.Id}/movements?page={page}&pageSize=100"))
+            .Select(ToStockMovement)
+            .OrderByDescending(movement => movement.CreatedAt)
+            .ToArray();
+    }
 
     public IReadOnlyList<CashMovement> LoadCashMovements()
         => LoadCashSessions()
-            .SelectMany(session => GetPaged<ApiCashMovement>($"/api/v1/cash/sessions/{session.Id}?page=1&pageSize=100").Items.Select(item => ToCashMovement(item, session.Id)))
+            .SelectMany(session => GetAllPages<ApiCashMovement>(page =>
+                $"/api/v1/cash/sessions/{session.Id}/movements?page={page}&pageSize=100")
+                .Select(item => ToCashMovement(item, session.Id)))
             .ToArray();
 
     public IReadOnlyList<CashSession> LoadCashSessions()
-        => GetPaged<ApiCashSession>("/api/v1/cash/sessions?page=1&pageSize=100").Items.Select(ToCashSession).ToArray();
+        => GetAllPages<ApiCashSession>(page => $"/api/v1/cash/sessions?page={page}&pageSize=100")
+            .Select(ToCashSession)
+            .ToArray();
 
     public IReadOnlyList<AuditLog> LoadAuditLogs()
-        => GetPaged<ApiAuditLog>("/api/v1/audit?page=1&pageSize=100").Items.Select(ToAuditLog).ToArray();
+        => GetAllPages<ApiAuditLog>(page => $"/api/v1/audit?page={page}&pageSize=100")
+            .Select(ToAuditLog)
+            .ToArray();
 
     public CashSession? LoadOpenCashSession()
     {
@@ -78,8 +101,15 @@ public sealed class ApiStoreDataStore : IStoreDataStore
                 : throw ApiException(response);
     }
 
-    public decimal LoadCashSales(Guid cashSessionId) => 0m;
-    public decimal LoadCashMovementsTotal(Guid cashSessionId) => 0m;
+    public decimal LoadExpectedCash(Guid cashSessionId)
+    {
+        var session = LoadOpenCashSession();
+        if (session is null || session.Id != cashSessionId)
+        {
+            throw new InvalidOperationException("A sessão de caixa aberta mudou durante a atualização.");
+        }
+        return session.ExpectedAmount;
+    }
 
     public void AddCategory(Category category, string operatorName)
         => EnsureSuccess(_session.Http.PostAsJsonAsync("/api/v1/categories", new { name = category.Name }, _json).GetAwaiter().GetResult());
@@ -124,15 +154,42 @@ public sealed class ApiStoreDataStore : IStoreDataStore
         }, _json).GetAwaiter().GetResult());
 
     public void OpenCash(CashSession session)
-        => EnsureSuccess(_session.Http.PostAsJsonAsync("/api/v1/cash/sessions", new { openingAmount = session.OpeningAmount }, _json).GetAwaiter().GetResult());
+    {
+        var response = _session.Http.PostAsJsonAsync(
+            "/api/v1/cash/sessions",
+            new { openingAmount = session.OpeningAmount },
+            _json).GetAwaiter().GetResult();
+        EnsureSuccess(response);
+        var opened = response.Content.ReadFromJsonAsync<ApiCashSession>(_json).GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("A API não devolveu a sessão de caixa aberta.");
+        session.Id = opened.Id;
+        session.OperatorName = opened.OperatorName;
+        session.OpeningAmount = opened.OpeningAmount;
+        session.ExpectedAmount = opened.ExpectedAmount;
+        session.CountedAmount = opened.CountedAmount;
+        session.Difference = opened.Difference;
+        session.IsOpen = opened.IsOpen;
+        session.OpenedAt = opened.OpenedAt.UtcDateTime;
+        session.ClosedAt = opened.ClosedAt?.UtcDateTime;
+    }
 
     public void AddCashMovement(CashMovement movement)
-        => EnsureSuccess(_session.Http.PostAsJsonAsync($"/api/v1/cash/sessions/{movement.CashSessionId}/movements", new
+    {
+        var response = _session.Http.PostAsJsonAsync($"/api/v1/cash/sessions/{movement.CashSessionId}/movements", new
         {
             type = movement.Type,
             amount = movement.Amount,
             reason = movement.Reason
-        }, _json).GetAwaiter().GetResult());
+        }, _json).GetAwaiter().GetResult();
+        EnsureSuccess(response);
+        var created = response.Content.ReadFromJsonAsync<ApiCashMovement>(_json).GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("A API não devolveu a movimentação de caixa criada.");
+        movement.Id = created.Id;
+        movement.Type = created.Type;
+        movement.Amount = created.Amount;
+        movement.Reason = created.Reason;
+        movement.CreatedAt = created.CreatedAt.UtcDateTime;
+    }
 
     public decimal CloseCash(CashSession session, decimal countedAmount)
     {
@@ -141,8 +198,9 @@ public sealed class ApiStoreDataStore : IStoreDataStore
             new { countedAmount },
             _json).GetAwaiter().GetResult();
         EnsureSuccess(response);
-        var closed = response.Content.ReadFromJsonAsync<ApiCashSession>(_json).GetAwaiter().GetResult();
-        return closed?.Difference ?? 0m;
+        var closed = response.Content.ReadFromJsonAsync<ApiCashSession>(_json).GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("A API não devolveu a sessão de caixa fechada.");
+        return closed.ExpectedAmount;
     }
 
     public StoredSaleResult CompleteSale(
@@ -247,6 +305,20 @@ public sealed class ApiStoreDataStore : IStoreDataStore
         EnsureSuccess(response);
         return response.Content.ReadFromJsonAsync<Paged<T>>(_json).GetAwaiter().GetResult()
             ?? new Paged<T>([], 0);
+    }
+
+    private IReadOnlyList<T> GetAllPages<T>(Func<int, string> pathForPage)
+    {
+        var items = new List<T>();
+        for (var page = 1; ; page++)
+        {
+            var result = GetPaged<T>(pathForPage(page));
+            items.AddRange(result.Items);
+            if (result.Items.Count == 0 || items.Count >= result.TotalCount)
+            {
+                return items;
+            }
+        }
     }
 
     private static void EnsureSuccess(HttpResponseMessage response)
@@ -355,7 +427,7 @@ public sealed class ApiStoreDataStore : IStoreDataStore
         item.PaymentMethod,
         item.CreatedAt.UtcDateTime,
         item.Id,
-        Guid.Empty,
+        item.CashSessionId,
         item.CustomerId,
         item.OperatorName,
         item.Subtotal,
@@ -384,7 +456,7 @@ public sealed class ApiStoreDataStore : IStoreDataStore
     private sealed record ApiCashSession(Guid Id, string OperatorName, decimal OpeningAmount, decimal ExpectedAmount, decimal? CountedAmount, decimal? Difference, bool IsOpen, DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt);
     private sealed record ApiCashMovement(Guid Id, string Type, decimal Amount, string Reason, DateTimeOffset CreatedAt);
     private sealed record ApiAuditLog(Guid Id, string OperatorName, string Action, string EntityName, string EntityId, string Details, DateTimeOffset CreatedAt);
-    private sealed record ApiSale(Guid Id, int Number, string Status, string OperatorName, Guid? CustomerId, decimal Subtotal, decimal Discount, decimal Total, string PaymentMethod, decimal AmountReceived, DateTimeOffset CreatedAt, IReadOnlyList<ApiSaleItem> Items, IReadOnlyList<ApiPayment> Payments);
+    private sealed record ApiSale(Guid Id, Guid CashSessionId, int Number, string Status, string OperatorName, Guid? CustomerId, decimal Subtotal, decimal Discount, decimal Total, string PaymentMethod, decimal AmountReceived, DateTimeOffset CreatedAt, IReadOnlyList<ApiSaleItem> Items, IReadOnlyList<ApiPayment> Payments);
     private sealed record ApiSaleItem(Guid ProductId, string ProductName, int Quantity, decimal UnitPrice, decimal Discount, decimal LineTotal);
     private sealed record ApiPayment(string Method, decimal Amount, decimal ReceivedAmount, decimal ChangeAmount);
 }

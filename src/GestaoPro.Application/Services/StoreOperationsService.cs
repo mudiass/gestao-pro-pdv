@@ -49,11 +49,12 @@ public sealed class StoreOperationsService
     private readonly string _role;
     private readonly decimal _maximumDiscountPercent;
     private CashSession? _openCashSession;
+    private decimal _cashBaseline;
     private decimal _cashSales;
     private decimal _cashAdjustments;
 
     public bool CashIsOpen => _openCashSession is not null;
-    public decimal ExpectedCash => (_openCashSession?.OpeningAmount ?? 0) + _cashSales + _cashAdjustments;
+    public decimal ExpectedCash => CashIsOpen ? _cashBaseline + _cashSales + _cashAdjustments : 0m;
     public int SaleCount => _sales.Count(sale => sale.Status == "Concluída");
     public decimal SalesTotal => _sales.Where(sale => sale.Status == "Concluída").Sum(sale => sale.Total);
     public IReadOnlyList<Category> Categories => _categories;
@@ -96,8 +97,7 @@ public sealed class StoreOperationsService
         _openCashSession = dataStore?.LoadOpenCashSession();
         if (_openCashSession is not null)
         {
-            _cashSales = dataStore!.LoadCashSales(_openCashSession.Id);
-            _cashAdjustments = dataStore.LoadCashMovementsTotal(_openCashSession.Id);
+            _cashBaseline = dataStore!.LoadExpectedCash(_openCashSession.Id);
         }
     }
 
@@ -421,6 +421,7 @@ public sealed class StoreOperationsService
         };
         _dataStore?.OpenCash(session);
         _openCashSession = session;
+        _cashBaseline = openingAmount;
         _cashSales = 0;
         _cashAdjustments = 0;
         _cashSessions.Insert(0, session);

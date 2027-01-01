@@ -27,6 +27,10 @@ public static class AuthenticationEndpoints
             return Results.Ok(new { requestToken = tokens.RequestToken });
         }).AllowAnonymous();
 
+        api.MapGet("/bootstrap/status", (AppAuthenticationService authentication) =>
+            Results.Ok(new { hasAccount = authentication.HasAccount }))
+            .AllowAnonymous();
+
         api.MapPost("/bootstrap", async (
             BootstrapRequest request,
             HttpContext context,

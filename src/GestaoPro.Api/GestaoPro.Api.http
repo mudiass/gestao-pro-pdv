@@ -112,6 +112,9 @@ GET {{api}}/api/v1/cash/sessions/current
 ### Listar sessões de caixa
 GET {{api}}/api/v1/cash/sessions?page=1&pageSize=20
 
+### Listar movimentações da sessão
+GET {{api}}/api/v1/cash/sessions/{{cash.response.body.id}}/movements?page=1&pageSize=20
+
 ### Registrar suprimento
 POST {{api}}/api/v1/cash/sessions/{{cash.response.body.id}}/movements
 Content-Type: application/json

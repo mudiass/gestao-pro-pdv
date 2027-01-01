@@ -266,6 +266,41 @@ internal static class CommercialEndpoints
             });
         }).WithSummary("Lista sessões de caixa");
 
+        api.MapGet("/cash/sessions/{sessionId:guid}/movements", (
+            Guid sessionId,
+            ClaimsPrincipal user,
+            IStoreDataStore dataStore,
+            IAccountStore accountStore,
+            int page = 1,
+            int pageSize = 50) =>
+        {
+            if (!StoreDataEndpoints.TryGetPaging(page, pageSize, out var skip))
+            {
+                return Results.Problem(title: "Paginação inválida", statusCode: StatusCodes.Status400BadRequest);
+            }
+            if (StoreDataEndpoints.TryCreateOperationsService(user, dataStore, accountStore, out var operations) is not null)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+            }
+            var session = operations!.CashSessions.SingleOrDefault(item => item.Id == sessionId);
+            if (session is null || (!user.IsInRole("Administrador") && session.OperatorName != operations.OperatorName))
+            {
+                return Results.NotFound();
+            }
+            var movements = operations.CashMovements
+                .Where(item => item.CashSessionId == sessionId)
+                .OrderByDescending(item => item.CreatedAt)
+                .ToArray();
+            return Results.Ok(new
+            {
+                page,
+                pageSize,
+                totalCount = movements.Length,
+                items = movements.Skip(skip).Take(pageSize).Select(item =>
+                    new CashMovementResponse(item.Id, item.Type, item.Amount, item.Reason, AsOffset(item.CreatedAt)))
+            });
+        }).WithSummary("Lista movimentações de uma sessão de caixa");
+
         api.MapPost("/cash/sessions", async (
             OpenCashRequest? request,
             HttpContext context,
@@ -767,6 +802,7 @@ internal static class CommercialEndpoints
 
     private static SaleResponse ToSaleResponse(SaleRecord sale) => new(
         sale.Id,
+        sale.CashSessionId,
         sale.Number,
         sale.Status,
         sale.OperatorName,
@@ -784,6 +820,7 @@ internal static class CommercialEndpoints
 
     private static SaleResponse ToSaleResponse(StoredSale sale) => new(
         sale.Id,
+        sale.CashSessionId,
         sale.Number,
         sale.Status,
         sale.OperatorName,
@@ -914,6 +951,7 @@ internal static class CommercialEndpoints
     /// <summary>Venda registrada pela loja.</summary>
     public sealed record SaleResponse(
         Guid Id,
+        Guid CashSessionId,
         int Number,
         string Status,
         string OperatorName,

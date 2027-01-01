@@ -63,6 +63,8 @@ public sealed class AuthenticationApiTests
         {
             BaseAddress = new Uri("https://localhost")
         });
+        var initialStatus = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/bootstrap/status");
+        Assert.False(initialStatus.GetProperty("hasAccount").GetBoolean());
         await AddCsrfHeaderAsync(client);
         var request = new
         {
@@ -84,11 +86,13 @@ public sealed class AuthenticationApiTests
         client.DefaultRequestHeaders.Remove("X-Bootstrap-Key");
         client.DefaultRequestHeaders.Add("X-Bootstrap-Key", AuthenticationApiFactory.BootstrapKey);
         var first = await client.PostAsJsonAsync("/api/v1/auth/bootstrap", request);
+        var configuredStatus = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/bootstrap/status");
         await AddCsrfHeaderAsync(client);
         var second = await client.PostAsJsonAsync("/api/v1/auth/bootstrap", request);
 
         Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.True(configuredStatus.GetProperty("hasAccount").GetBoolean());
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
     }
 
@@ -330,6 +334,12 @@ public sealed class AuthenticationApiTests
             Assert.Equal(HttpStatusCode.Created, saleResponse.StatusCode);
             using var saleDocument = JsonDocument.Parse(await saleResponse.Content.ReadAsStringAsync());
             var saleId = saleDocument.RootElement.GetProperty("id").GetGuid();
+            Assert.Equal(cashSessionId, saleDocument.RootElement.GetProperty("cashSessionId").GetGuid());
+
+            var currentCashResponse = await client.GetAsync("/api/v1/cash/sessions/current");
+            Assert.Equal(HttpStatusCode.OK, currentCashResponse.StatusCode);
+            using var currentCashDocument = JsonDocument.Parse(await currentCashResponse.Content.ReadAsStringAsync());
+            Assert.Equal(130m, currentCashDocument.RootElement.GetProperty("expectedAmount").GetDecimal());
 
             var salesResponse = await client.GetAsync("/api/v1/sales?page=1&pageSize=10");
             var customerHistoryResponse = await client.GetAsync($"/api/v1/customers/{customerId}/sales?page=1&pageSize=10");
@@ -349,6 +359,15 @@ public sealed class AuthenticationApiTests
                 $"/api/v1/cash/sessions/{cashSessionId}/movements",
                 new { type = "Suprimento", amount = 5m, reason = "Troco" });
             Assert.Equal(HttpStatusCode.Created, movementResponse.StatusCode);
+            var movementListResponse = await client.GetAsync(
+                $"/api/v1/cash/sessions/{cashSessionId}/movements?page=1&pageSize=10");
+            Assert.Equal(HttpStatusCode.OK, movementListResponse.StatusCode);
+            using var movementListDocument = JsonDocument.Parse(await movementListResponse.Content.ReadAsStringAsync());
+            Assert.Equal(1, movementListDocument.RootElement.GetProperty("totalCount").GetInt32());
+            Assert.Equal("Suprimento", movementListDocument.RootElement.GetProperty("items")[0].GetProperty("type").GetString());
+            using var cashAfterMovementDocument = JsonDocument.Parse(
+                await (await client.GetAsync("/api/v1/cash/sessions/current")).Content.ReadAsStringAsync());
+            Assert.Equal(135m, cashAfterMovementDocument.RootElement.GetProperty("expectedAmount").GetDecimal());
 
             var cancelResponse = await client.PostAsJsonAsync(
                 $"/api/v1/sales/{saleDocument.RootElement.GetProperty("number").GetInt32()}/cancel",
@@ -361,6 +380,7 @@ public sealed class AuthenticationApiTests
                 new { countedAmount = 105m });
             Assert.Equal(HttpStatusCode.OK, closeResponse.StatusCode);
             using var closedCashDocument = JsonDocument.Parse(await closeResponse.Content.ReadAsStringAsync());
+            Assert.Equal(105m, closedCashDocument.RootElement.GetProperty("expectedAmount").GetDecimal());
             Assert.Equal(0m, closedCashDocument.RootElement.GetProperty("difference").GetDecimal());
 
             var auditResponse = await client.GetAsync("/api/v1/audit?page=1&pageSize=100");
