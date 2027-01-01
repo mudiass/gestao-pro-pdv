@@ -57,6 +57,7 @@ public sealed class MainViewModel : ObservableViewModel
         AuthenticationService authentication,
         IStoreDataStore dataStore,
         StoreProfileService profileService,
+        ApiDesktopSession? apiSession,
         Func<bool> confirmRestore,
         Func<bool> confirmCancelSale)
     {
@@ -80,6 +81,7 @@ public sealed class MainViewModel : ObservableViewModel
             authentication,
             username,
             role,
+            apiSession,
             confirmRestore,
             ProfileUpdated);
         NavigateCommand = new RelayCommand(parameter => Navigate(parameter?.ToString() ?? "Dashboard"));
@@ -1495,6 +1497,7 @@ public sealed class SettingsPageViewModel : ObservableViewModel
     private readonly IStoreDataStore _dataStore;
     private readonly StoreOperationsService _store;
     private readonly AuthenticationService _authentication;
+    private readonly ApiDesktopSession? _apiSession;
     private readonly string _username;
     private readonly string _role;
     private readonly Func<bool> _confirmRestore;
@@ -1550,6 +1553,7 @@ public sealed class SettingsPageViewModel : ObservableViewModel
         AuthenticationService authentication,
         string username,
         string role,
+        ApiDesktopSession? apiSession,
         Func<bool> confirmRestore,
         Action profileUpdated)
     {
@@ -1558,6 +1562,7 @@ public sealed class SettingsPageViewModel : ObservableViewModel
         _dataStore = dataStore;
         _store = store;
         _authentication = authentication;
+        _apiSession = apiSession;
         _username = username;
         _role = role;
         _confirmRestore = confirmRestore;
@@ -1595,7 +1600,9 @@ public sealed class SettingsPageViewModel : ObservableViewModel
                 Address = Address,
                 MaximumDiscountPercent = maximumDiscountPercent
             };
-            var result = _profileService.Update(updated, _role);
+            var result = _apiSession is null
+                ? _profileService.Update(updated, _role)
+                : _apiSession.UpdateProfile(updated);
             Feedback = result.Message;
             if (result.Succeeded)
             {
@@ -1668,7 +1675,10 @@ public sealed class SettingsPageViewModel : ObservableViewModel
         {
             return;
         }
-        foreach (var user in _authentication.GetUsers(_role, _profile.Id))
+        var users = _apiSession is null
+            ? _authentication.GetUsers(_role, _profile.Id)
+            : _apiSession.GetUsers();
+        foreach (var user in users)
         {
             Users.Add(user);
         }
@@ -1681,13 +1691,19 @@ public sealed class SettingsPageViewModel : ObservableViewModel
             Feedback = "Somente um administrador pode gerenciar usuários.";
             return;
         }
-        var result = _authentication.CreateUser(
-            _role,
-            _profile.Id,
-            NewUserName,
-            NewUsername,
-            NewUserPassword,
-            NewUserRole);
+        var result = _apiSession is null
+            ? _authentication.CreateUser(
+                _role,
+                _profile.Id,
+                NewUserName,
+                NewUsername,
+                NewUserPassword,
+                NewUserRole)
+            : _apiSession.CreateUser(
+                NewUserName,
+                NewUsername,
+                NewUserPassword,
+                NewUserRole);
         Feedback = result.Message;
         RecoveryCode = string.Empty;
         if (!result.Succeeded)
@@ -1726,7 +1742,9 @@ public sealed class SettingsPageViewModel : ObservableViewModel
             return;
         }
         var isActive = !SelectedUser.IsActive;
-        var result = _authentication.SetUserActive(_role, _profile.Id, SelectedUser.Id, isActive);
+        var result = _apiSession is null
+            ? _authentication.SetUserActive(_role, _profile.Id, SelectedUser.Id, isActive)
+            : _apiSession.SetUserActive(SelectedUser.Id, isActive);
         Feedback = result.Message;
         if (!result.Succeeded)
         {

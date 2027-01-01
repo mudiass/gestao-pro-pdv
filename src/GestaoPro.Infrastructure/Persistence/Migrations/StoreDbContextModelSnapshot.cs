@@ -533,6 +533,9 @@ namespace GestaoPro.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("RecoveryCodeCreatedAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("RecoveryCodeHash")
                         .IsRequired()
                         .HasMaxLength(64)

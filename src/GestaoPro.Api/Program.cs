@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using System.Text;
+using System.Diagnostics;
+using Microsoft.AspNetCore.Antiforgery;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -89,17 +91,173 @@ if (app.Environment.IsDevelopment())
 
 app.Use(async (context, next) =>
 {
-    context.Response.Headers["X-Correlation-ID"] = Guid.NewGuid().ToString("N");
+    var correlationId = context.Request.Headers["X-Correlation-ID"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(correlationId))
+    {
+        correlationId = Guid.NewGuid().ToString("N");
+    }
+    context.TraceIdentifier = correlationId;
+    context.Response.Headers["X-Correlation-ID"] = correlationId;
     await next();
 });
 app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok", application = "GestaoPro" }));
+app.MapGet("/health", (IAccountStore accountStore) =>
+{
+    try
+    {
+        _ = accountStore.LoadAll();
+        return Results.Ok(new
+        {
+            status = "ok",
+            application = "GestaoPro",
+            database = "ready"
+        });
+    }
+    catch (Exception exception)
+    {
+        app.Logger.LogError(exception, "Health check failed");
+        return Results.Json(
+            new
+            {
+                status = "unhealthy",
+                application = "GestaoPro",
+                database = "unavailable"
+            },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+}).AllowAnonymous();
 app.MapAuthenticationEndpoints(bootstrapKey);
 app.MapStoreDataEndpoints();
 
+var operations = app.MapGroup("/api/v1/administration").RequireAuthorization("Administrators");
+operations.MapPost("/backup", async (HttpContext context, IAntiforgery antiforgery) =>
+{
+    var csrfProblem = await GestaoPro.Api.AuthenticationEndpoints.ValidateCsrfAsync(context, antiforgery);
+    if (csrfProblem is not null)
+    {
+        return csrfProblem;
+    }
+    var backupPath = Path.Combine(
+        Path.GetTempPath(),
+        $"gestaopro-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.dump");
+    var pgBin = Environment.GetEnvironmentVariable("GESTAOPRO_PG_BIN_DIR");
+    var pgDump = string.IsNullOrWhiteSpace(pgBin)
+        ? "pg_dump"
+        : Path.Combine(pgBin, "pg_dump.exe");
+    var result = await RunPostgresToolAsync(pgDump, $"--format=custom --dbname=\"{connectionString}\" --file=\"{backupPath}\"");
+    if (!result.Succeeded)
+    {
+        if (File.Exists(backupPath))
+        {
+            File.Delete(backupPath);
+        }
+        return Results.Problem(
+            title: "Não foi possível criar o backup",
+            detail: result.Message,
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    var bytes = await File.ReadAllBytesAsync(backupPath);
+    File.Delete(backupPath);
+    return Results.File(bytes, "application/octet-stream", Path.GetFileName(backupPath));
+});
+
+operations.MapPost("/restore", async (
+    HttpContext context,
+    IAntiforgery antiforgery,
+    IFormFile backup) =>
+{
+    var csrfProblem = await GestaoPro.Api.AuthenticationEndpoints.ValidateCsrfAsync(context, antiforgery);
+    if (csrfProblem is not null)
+    {
+        return csrfProblem;
+    }
+    if (backup.Length <= 0)
+    {
+        return Results.Problem(
+            title: "Arquivo de backup inválido",
+            statusCode: StatusCodes.Status400BadRequest);
+    }
+    var pgBin = Environment.GetEnvironmentVariable("GESTAOPRO_PG_BIN_DIR");
+    var pgDump = string.IsNullOrWhiteSpace(pgBin)
+        ? "pg_dump"
+        : Path.Combine(pgBin, "pg_dump.exe");
+    var pgRestore = string.IsNullOrWhiteSpace(pgBin)
+        ? "pg_restore"
+        : Path.Combine(pgBin, "pg_restore.exe");
+    var recoveryPath = Path.Combine(
+        Path.GetTempPath(),
+        $"gestaopro-pre-restauracao-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.dump");
+    var recovery = await RunPostgresToolAsync(
+        pgDump,
+        $"--format=custom --dbname=\"{connectionString}\" --file=\"{recoveryPath}\"");
+    if (!recovery.Succeeded)
+    {
+        return Results.Problem(
+            title: "Não foi possível criar a cópia de segurança anterior",
+            detail: recovery.Message,
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    var uploadedPath = Path.Combine(
+        Path.GetTempPath(),
+        $"gestaopro-restaurar-{Guid.NewGuid():N}.dump");
+    await using (var stream = File.Create(uploadedPath))
+    {
+        await backup.CopyToAsync(stream);
+    }
+    var restore = await RunPostgresToolAsync(
+        pgRestore,
+        $"--clean --if-exists --no-owner --dbname=\"{connectionString}\" \"{uploadedPath}\"");
+    File.Delete(uploadedPath);
+    if (!restore.Succeeded)
+    {
+        return Results.Problem(
+            title: "Falha na restauração",
+            detail: restore.Message,
+            statusCode: StatusCodes.Status500InternalServerError);
+    }
+    return Results.Ok(new
+    {
+        restored = true,
+        recoveryBackup = recoveryPath
+    });
+});
+
 app.Run();
+
+static async Task<(bool Succeeded, string Message)> RunPostgresToolAsync(string executable, string arguments)
+{
+    try
+    {
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = executable,
+                Arguments = arguments,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            }
+        };
+        process.Start();
+        var stdout = await process.StandardOutput.ReadToEndAsync();
+        var stderr = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return process.ExitCode == 0
+            ? (true, stdout)
+            : (false, string.IsNullOrWhiteSpace(stderr) ? "O utilitário PostgreSQL terminou com erro." : stderr);
+    }
+    catch (Exception exception) when (
+        exception is System.ComponentModel.Win32Exception or
+        FileNotFoundException or
+        UnauthorizedAccessException)
+    {
+        return (false, $"Utilitário PostgreSQL não disponível: {exception.Message}");
+    }
+}
 
 public partial class Program { }

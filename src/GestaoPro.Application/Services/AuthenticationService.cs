@@ -36,6 +36,7 @@ public sealed record AuthenticationResult(
 
 public sealed class AuthenticationService
 {
+    private static readonly TimeSpan RecoveryCodeLifetime = TimeSpan.FromHours(24);
     private const int SaltSize = 16;
     private const int HashSize = 32;
     private const int Iterations = 310_000;
@@ -163,6 +164,7 @@ public sealed class AuthenticationService
             PasswordHash = hash,
             RecoveryCodeSalt = recoverySalt,
             RecoveryCodeHash = recoveryHash,
+            RecoveryCodeCreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime,
             Store = new StoreProfile
             {
                 StoreName = storeName,
@@ -256,6 +258,7 @@ public sealed class AuthenticationService
             PasswordHash = hash,
             RecoveryCodeSalt = recoverySalt,
             RecoveryCodeHash = recoveryHash,
+            RecoveryCodeCreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime,
             StoreId = store.Id,
             NormalizedUsername = normalizedUsername.ToUpperInvariant(),
             Store = new StoreProfile
@@ -325,6 +328,16 @@ public sealed class AuthenticationService
         {
             return Failure("Usuário ou chave de recuperação inválidos.");
         }
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        if (account.LockoutEndUtc is not null && account.LockoutEndUtc.Value > now)
+        {
+            return Failure("Muitas tentativas inválidas. Aguarde o término do bloqueio antes de tentar novamente.");
+        }
+        if (account.RecoveryCodeCreatedAtUtc is null ||
+            now - account.RecoveryCodeCreatedAtUtc.Value > RecoveryCodeLifetime)
+        {
+            return Failure("A chave de recuperação expirou. Entre com a senha atual para gerar uma nova.");
+        }
 
         if (string.IsNullOrWhiteSpace(account.RecoveryCodeSalt) ||
             string.IsNullOrWhiteSpace(account.RecoveryCodeHash))
@@ -355,6 +368,12 @@ public sealed class AuthenticationService
             expectedRecoveryHash.Length);
         if (!CryptographicOperations.FixedTimeEquals(actualRecoveryHash, expectedRecoveryHash))
         {
+            _accountStore.RecordFailedLogin(
+                account.Id,
+                account.SessionVersion,
+                now,
+                _maximumFailedLoginAttempts,
+                _lockoutDuration);
             return Failure("Usuário ou chave de recuperação inválidos.");
         }
 
@@ -372,6 +391,7 @@ public sealed class AuthenticationService
         var (newRecoveryCode, newRecoverySalt, newRecoveryHash) = CreateRecoveryCode();
         account.RecoveryCodeSalt = newRecoverySalt;
         account.RecoveryCodeHash = newRecoveryHash;
+        account.RecoveryCodeCreatedAtUtc = now;
         try
         {
             _accountStore.Save(account);
@@ -492,12 +512,14 @@ public sealed class AuthenticationService
         account.LockoutEndUtc = null;
         string? recoveryCode = null;
         if (string.IsNullOrWhiteSpace(account.RecoveryCodeSalt) ||
-            string.IsNullOrWhiteSpace(account.RecoveryCodeHash))
+            string.IsNullOrWhiteSpace(account.RecoveryCodeHash) ||
+            account.RecoveryCodeCreatedAtUtc is null)
         {
             var generated = CreateRecoveryCode();
             recoveryCode = generated.Code;
             account.RecoveryCodeSalt = generated.Salt;
             account.RecoveryCodeHash = generated.Hash;
+            account.RecoveryCodeCreatedAtUtc = now;
         }
 
         if (recoveryCode is not null)

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using GestaoPro.Application.Abstractions;
 using GestaoPro.Application.Services;
 using GestaoPro.Core.Entities;
 using GestaoPro.Desktop.ViewModels;
@@ -14,11 +15,16 @@ public partial class LoginWindow : Window
     private readonly LoginViewModel _viewModel;
     private readonly AuthenticationService _authentication;
 
-    public LoginWindow(AuthenticationService authentication, bool hasAccount)
+    public LoginWindow(AuthenticationService authentication, bool hasAccount, string? apiBaseUrl)
     {
         InitializeComponent();
         _authentication = authentication;
-        _viewModel = new LoginViewModel(authentication, OnAuthenticated, ShowRecoveryCode, hasAccount);
+        _viewModel = new LoginViewModel(
+            authentication,
+            OnAuthenticated,
+            ShowRecoveryCode,
+            hasAccount,
+            apiBaseUrl);
         _viewModel.PropertyChanged += (_, eventArgs) =>
         {
             if (eventArgs.PropertyName == nameof(LoginViewModel.IsResetMode) && !_viewModel.IsResetMode)
@@ -34,7 +40,15 @@ public partial class LoginWindow : Window
     {
         try
         {
-            var dataStore = new SqliteStoreDataStore(store.Id);
+            IStoreDataStore dataStore;
+            if (_viewModel.ApiSession is not null)
+            {
+                dataStore = new ApiStoreDataStore(_viewModel.ApiSession);
+            }
+            else
+            {
+                dataStore = new SqliteStoreDataStore(store.Id);
+            }
             var profileService = new StoreProfileService(new JsonAccountStore());
             var mainWindow = new MainWindow(
                 store,
@@ -43,7 +57,8 @@ public partial class LoginWindow : Window
                 _viewModel.CurrentRole,
                 _authentication,
                 dataStore,
-                profileService);
+                profileService,
+                _viewModel.ApiSession);
             global::System.Windows.Application.Current.MainWindow = mainWindow;
             mainWindow.Show();
             Close();

@@ -74,7 +74,8 @@ public static class AuthenticationEndpoints
             {
                 result.Username,
                 result.OwnerName,
-                result.RecoveryCode
+                result.RecoveryCode,
+                StoreId = result.Store?.Id
             });
         }).AllowAnonymous();
 
@@ -167,6 +168,12 @@ public static class AuthenticationEndpoints
                 result.Role,
                 result.RecoveryCode,
                 StoreId = result.Store.Id,
+                StoreName = result.Store.StoreName,
+                BusinessType = result.Store.BusinessType,
+                Document = result.Store.Document,
+                Phone = result.Store.Phone,
+                Address = result.Store.Address,
+                MaximumDiscountPercent = result.Store.MaximumDiscountPercent,
                 SessionExpiresAtUtc = expiresAt
             });
         }).AllowAnonymous();

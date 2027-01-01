@@ -148,6 +148,43 @@ public class AuthenticationServiceTests
     }
 
     [Fact]
+    public void ResetPassword_ShouldRejectExpiredRecoveryCode()
+    {
+        var accountStore = new InMemoryAccountStore();
+        var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        var service = new AuthenticationService(accountStore, timeProvider: clock);
+        var registration = service.Register(new RegistrationRequest(
+            "Ana", "ana", "senha-antiga-123", "Loja", "Mercado", "", "", ""));
+
+        clock.Advance(TimeSpan.FromHours(25));
+        var reset = service.ResetPassword(new PasswordResetRequest(
+            "ana", registration.RecoveryCode!, "senha-nova-456"));
+
+        Assert.False(reset.Succeeded);
+        Assert.Contains("expirou", reset.Message);
+    }
+
+    [Fact]
+    public void ResetPassword_ShouldLockAfterFiveWrongCodes()
+    {
+        var accountStore = new InMemoryAccountStore();
+        var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        var service = new AuthenticationService(accountStore, timeProvider: clock);
+        var registration = service.Register(new RegistrationRequest(
+            "Ana", "ana", "senha-antiga-123", "Loja", "Mercado", "", "", ""));
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            Assert.False(service.ResetPassword(new PasswordResetRequest(
+                "ana", "codigo-incorreto", "senha-nova-456")).Succeeded);
+        }
+
+        Assert.False(service.ResetPassword(new PasswordResetRequest(
+            "ana", registration.RecoveryCode!, "senha-nova-456")).Succeeded);
+        Assert.NotNull(accountStore.Accounts[0].LockoutEndUtc);
+    }
+
+    [Fact]
     public void Register_ShouldAllowMultipleAccountsAndLoginToCorrectBusiness()
     {
         var accountStore = new InMemoryAccountStore();

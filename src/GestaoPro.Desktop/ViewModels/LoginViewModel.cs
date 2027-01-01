@@ -8,6 +8,7 @@ namespace GestaoPro.Desktop.ViewModels;
 public sealed class LoginViewModel : ObservableViewModel
 {
     private readonly AuthenticationService _authentication;
+    private readonly ApiDesktopSession? _api;
     private readonly Action<StoreProfile, string> _authenticated;
     private readonly Action<string> _recoveryCodeIssued;
     private bool _isRegistrationMode;
@@ -63,6 +64,7 @@ public sealed class LoginViewModel : ObservableViewModel
 
     public bool IsLoginMode => !IsRegistrationMode && !_isResetMode;
     public bool IsResetMode => _isResetMode;
+    public ApiDesktopSession? ApiSession => _api;
     public string OwnerName { get => _ownerName; set => SetProperty(ref _ownerName, value); }
     public string Username { get => _username; set => SetProperty(ref _username, value); }
     public string Password { get => _password; set => SetProperty(ref _password, value); }
@@ -83,9 +85,14 @@ public sealed class LoginViewModel : ObservableViewModel
         AuthenticationService authentication,
         Action<StoreProfile, string> authenticated,
         Action<string> recoveryCodeIssued,
-        bool hasAccount)
+        bool hasAccount,
+        string? apiBaseUrl = null)
     {
         _authentication = authentication;
+        if (!string.IsNullOrWhiteSpace(apiBaseUrl))
+        {
+            _api = new ApiDesktopSession(apiBaseUrl);
+        }
         _authenticated = authenticated;
         _recoveryCodeIssued = recoveryCodeIssued;
         HasAccount = hasAccount;
@@ -118,7 +125,9 @@ public sealed class LoginViewModel : ObservableViewModel
 
     private void Login()
     {
-        var result = _authentication.Login(Username, Password);
+        var result = _api is null
+            ? _authentication.Login(Username, Password)
+            : _api.Login(Username, Password);
         Feedback = result.Message;
         if (result.Succeeded && result.Store is not null)
         {
@@ -146,7 +155,7 @@ public sealed class LoginViewModel : ObservableViewModel
             return;
         }
 
-        var result = _authentication.Register(new RegistrationRequest(
+        var registration = new RegistrationRequest(
             OwnerName,
             Username,
             Password,
@@ -154,7 +163,10 @@ public sealed class LoginViewModel : ObservableViewModel
             BusinessType,
             Document,
             Phone,
-            Address));
+            Address);
+        var result = _api is null
+            ? _authentication.Register(registration)
+            : _api.Register(registration);
 
         Feedback = result.Message;
         if (result.Succeeded && result.Store is not null)
@@ -177,10 +189,10 @@ public sealed class LoginViewModel : ObservableViewModel
             return;
         }
 
-        var result = _authentication.ResetPassword(new PasswordResetRequest(
-            Username,
-            RecoveryCode,
-            NewPassword));
+        var resetRequest = new PasswordResetRequest(Username, RecoveryCode, NewPassword);
+        var result = _api is null
+            ? _authentication.ResetPassword(resetRequest)
+            : _api.ResetPassword(resetRequest);
         Feedback = result.Message;
         if (result.Succeeded)
         {

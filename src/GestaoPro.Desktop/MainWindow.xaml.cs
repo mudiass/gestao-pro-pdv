@@ -20,7 +20,8 @@ public partial class MainWindow : Window
         string role,
         AuthenticationService authentication,
         IStoreDataStore dataStore,
-        StoreProfileService profileService)
+        StoreProfileService profileService,
+        ApiDesktopSession? apiSession)
     {
         InitializeComponent();
         DataContext = new MainViewModel(
@@ -31,6 +32,7 @@ public partial class MainWindow : Window
             authentication,
             dataStore,
             profileService,
+            apiSession,
             () => MessageBox.Show(
                 "A restauração substituirá os dados atuais deste negócio pelo conteúdo do backup. Deseja continuar?",
                 "Confirmar restauração",

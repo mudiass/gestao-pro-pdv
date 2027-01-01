@@ -12,7 +12,8 @@ public partial class App : global::System.Windows.Application
 
         var accountStore = new JsonAccountStore();
         var authentication = new AuthenticationService(accountStore);
-        var loginWindow = new LoginWindow(authentication, authentication.HasAccount);
+        var apiBaseUrl = Environment.GetEnvironmentVariable("GESTAOPRO_API_URL");
+        var loginWindow = new LoginWindow(authentication, authentication.HasAccount, apiBaseUrl);
         MainWindow = loginWindow;
         loginWindow.Show();
     }

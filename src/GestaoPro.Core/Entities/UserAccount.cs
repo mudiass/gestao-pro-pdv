@@ -13,6 +13,7 @@ public sealed class UserAccount
     public string PasswordHash { get; set; } = string.Empty;
     public string RecoveryCodeSalt { get; set; } = string.Empty;
     public string RecoveryCodeHash { get; set; } = string.Empty;
+    public DateTime? RecoveryCodeCreatedAtUtc { get; set; }
     public int FailedLoginAttempts { get; set; }
     public DateTime? LockoutEndUtc { get; set; }
     public Guid SessionVersion { get; set; } = Guid.NewGuid();

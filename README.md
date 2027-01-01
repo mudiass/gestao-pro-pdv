@@ -1,86 +1,240 @@
 # GestãoPro
 
-Sistema desktop para gestão de pequenos negócios. A versão atualmente utilizável opera em um único PC com SQLite local e inclui cadastro e login local, perfis de administrador e operador, catálogo com categorias, leitura de código de barras no PDV, vendas com pagamentos divididos e descontos configuráveis, caixa, clientes, relatórios CSV, auditoria, configurações do negócio e backup/restauração do banco operacional.
+> Plataforma modular de operação comercial local e distribuída, baseada em .NET 10, WPF e PostgreSQL/SQLite.
 
-A operação em rede com vários terminais e PostgreSQL é a arquitetura-alvo aprovada e está em implementação incremental. A API tem autenticação central, armazenamento PostgreSQL e agora expõe operações para catálogo, estoque, clientes, vendas, caixa, dashboard, relatórios e auditoria. O Desktop ainda opera exclusivamente no SQLite local e não consome a API; portanto o sistema ainda não está pronto para uso multi-terminal.
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-As migrations do PostgreSQL ficam no projeto separado `GestaoPro.PostgresMigrations`; as migrations locais SQLite ficam em `GestaoPro.Infrastructure`. A migration do PostgreSQL **não é aplicada automaticamente**. Para gerar uma nova migration, defina `GESTAOPRO_POSTGRES_MIGRATIONS_CONNECTION` e rode:
+## Sumário interativo
 
-```powershell
-dotnet ef migrations add <Nome> --project .\src\GestaoPro.PostgresMigrations\GestaoPro.PostgresMigrations.csproj --startup-project .\src\GestaoPro.PostgresMigrations\GestaoPro.PostgresMigrations.csproj --context GestaoPro.Infrastructure.Persistence.PostgresStoreDbContext
+<details open>
+<summary><strong>1. Visão geral</strong></summary>
+
+O GestãoPro atende o ciclo operacional de uma loja:
+
+1. autenticação com perfis;
+2. catálogo, estoque e clientes;
+3. abertura de caixa e vendas;
+4. pagamentos divididos e cancelamentos;
+5. dashboard, relatórios e auditoria;
+6. backup, restauração e observabilidade.
+
+</details>
+
+<details>
+<summary><strong>2. Arquitetura</strong></summary>
+
+```mermaid
+flowchart LR
+    WPF["Desktop WPF"] -->|HTTPS + cookie + CSRF| API["ASP.NET Core API"]
+    WPF -->|Modo legado| SQLite["SQLite local"]
+    API --> PG["PostgreSQL por loja"]
+    API --> ACC["Contas e sessões"]
+    API --> AUD["Auditoria"]
 ```
 
-Depois de revisar o SQL gerado, aplique explicitamente ao banco de destino:
+### Projetos
+
+| Projeto | Responsabilidade |
+|---|---|
+| `GestaoPro.Core` | Entidades e modelo de domínio |
+| `GestaoPro.Application` | Casos de uso e contratos de persistência |
+| `GestaoPro.Infrastructure` | SQLite, EF Core, PostgreSQL e contas |
+| `GestaoPro.Api` | API autenticada e comercial |
+| `GestaoPro.Desktop` | Interface WPF |
+| `GestaoPro.Contracts` | Contratos compartilhados |
+| `GestaoPro.PostgresMigrations` | Histórico dedicado das migrations PostgreSQL |
+
+</details>
+
+<details>
+<summary><strong>3. Modos de execução</strong></summary>
+
+### Modo local
+
+Não configure `GESTAOPRO_API_URL`. O Desktop usa SQLite em `%LOCALAPPDATA%\GestaoPro\Stores\<store-id>.db` e `account.json` em `%LOCALAPPDATA%\GestaoPro`.
+
+### Modo centralizado
 
 ```powershell
-dotnet ef database update --project .\src\GestaoPro.PostgresMigrations\GestaoPro.PostgresMigrations.csproj --startup-project .\src\GestaoPro.PostgresMigrations\GestaoPro.PostgresMigrations.csproj --context GestaoPro.Infrastructure.Persistence.PostgresStoreDbContext
-```
-
-Para executar a API, configure `ConnectionStrings__GestaoPro` com a conexão do PostgreSQL e `Authentication__BootstrapKey` com um segredo aleatório de pelo menos 32 bytes mantido fora do código (por exemplo, em um secret manager ou variável de ambiente). A API falha ao iniciar sem a conexão. A chave de bootstrap permite criar **um único** administrador inicial; depois do provisionamento, remova a variável. Não exponha a API sem HTTPS.
-
-O fluxo autenticado fica em `/api/v1/auth`: obtenha um token antifalsificação em `GET /csrf`, envie-o no header `X-CSRF-TOKEN` em requisições mutáveis, use `POST /bootstrap` uma única vez (header `X-Bootstrap-Key`), `POST /login`, `POST /password/reset`, `GET /me`, `POST /logout` e as rotas administrativas `/users`. A sessão é cookie `Secure`, `HttpOnly`, `SameSite=Strict`, com validade máxima de 24 horas; login bloqueia após 5 falhas por 29 minutos. Rotas administrativas exigem o perfil Administrador; sessão revogada ou usuário inativo é invalidado no servidor.
-
-A API comercial oferece:
-
-- Categorias: `GET/POST /api/v1/categories`.
-- Produtos: `GET/POST/PUT /api/v1/products`, `GET /api/v1/products/{id}` e `PATCH /api/v1/products/{id}/active`.
-- Estoque: `GET /api/v1/inventory/products/{id}/movements` e `POST /api/v1/inventory/products/{id}/adjustments`.
-- Clientes: `GET/POST /api/v1/customers`, `GET/PUT /api/v1/customers/{id}`, `PATCH /api/v1/customers/{id}/active` e `GET /api/v1/customers/{id}/sales`.
-- Caixa: `GET /api/v1/cash/sessions/current`, `GET/POST /api/v1/cash/sessions`, `POST /api/v1/cash/sessions/{id}/movements` e `POST /api/v1/cash/sessions/{id}/close`.
-- Vendas: `GET/POST /api/v1/sales`, `GET /api/v1/sales/{id}` e `POST /api/v1/sales/{number}/cancel`. Toda criação exige `Idempotency-Key`; repetir a mesma chave e conteúdo devolve a venda original, e reutilizá-la com outro conteúdo retorna `409 Conflict`.
-- Indicadores e relatórios: `GET /api/v1/dashboard`, `GET /api/v1/reports/sales`, `/best-sellers`, `/stock` e `/cash-sessions`.
-- Auditoria: `GET /api/v1/audit`.
-
-Listagens paginadas aceitam até 100 itens por página; o custo do produto não é retornado ao Operador. Administradores consultam os dados da loja; Operadores têm vendas e sessões de caixa limitadas às próprias operações. Escritas mutáveis exigem antifalsificação. A persistência serializa vendas por sessão de caixa e aplica alterações condicionais no estoque para rejeitar vendas concorrentes que excedam o saldo.
-
-Para evitar cruzamento de dados, a API exige um banco PostgreSQL isolado por loja. As migrations PostgreSQL foram geradas, mas ainda não foram aplicadas nem validadas contra um servidor PostgreSQL real. Backup/restauração PostgreSQL, integração do Desktop, testes multi-terminal em PostgreSQL e pipeline CI seguem pendentes. Parte das consultas comerciais ainda carrega dados para filtrar/paginar em memória, então os limites de desempenho da especificação ainda precisam ser medidos e otimizados.
-
-## Requisitos e execução
-
-- Windows 10/11 x64.
-- Os projetos estão direcionados ao .NET 10 LTS. O arquivo `global.json` seleciona o SDK estável da linha 10; instale o SDK .NET 10 antes de compilar ou executar.
-- Para executar pelo código-fonte, instale o SDK indicado no projeto e rode:
-
-```powershell
+$env:GESTAOPRO_API_URL = "https://localhost:7080"
+$env:GESTAOPRO_BOOTSTRAP_KEY = "<chave externa com pelo menos 32 bytes>"
 dotnet run --project .\src\GestaoPro.Desktop\GestaoPro.Desktop.csproj
 ```
 
-O banco operacional SQLite é criado automaticamente e atualizado por migrations do EF Core. Cada negócio usa um arquivo separado em `%LOCALAPPDATA%\GestaoPro\Stores\<id-do-negocio>.db`. O arquivo `account.json`, com os hashes de senha e de recuperação, fica em `%LOCALAPPDATA%\GestaoPro\account.json`.
+No modo centralizado:
 
-## Dados, segurança e recuperação
+- login, cadastro inicial, usuários e perfil passam pela API;
+- dados comerciais passam pelo adaptador HTTP;
+- cookies são `Secure`, `HttpOnly` e `SameSite=Strict`;
+- mutações exigem `X-CSRF-TOKEN`;
+- operações comerciais exigem um banco PostgreSQL isolado por loja.
 
-- Produtos, categorias, estoque e histórico, clientes, sessões e movimentos de caixa, vendas, pagamentos e registros de auditoria são persistidos localmente.
-- Operadores podem registrar vendas, consultar produtos e cadastrar clientes; operações administrativas, como alterar catálogo, ajustar estoque, configurar descontos, gerenciar usuários e restaurar backups, exigem perfil de administrador.
-- O fechamento de caixa registra valores esperado, contado e a diferença. Vendas podem ser canceladas pelo administrador durante a sessão em que foram registradas, com motivo e reposição do estoque.
-- A aplicação não envia esses dados para a nuvem. Contas no mesmo computador usam arquivos SQLite independentes.
-- Faça backups regulares em Configurações e mantenha uma cópia em outro dispositivo. O backup da tela Configurações cobre o banco operacional do negócio, não o arquivo de contas.
-- A senha e a chave de recuperação são armazenadas como hashes. A chave de recuperação é exibida no cadastro e, para contas antigas, no primeiro login após esta atualização. Guarde-a fora do computador; ela é rotacionada após uma redefinição de senha.
-- O backup deve ser restaurado somente na conta/negócio correspondente. A restauração substitui o banco operacional atual e exige confirmação.
-- O SQLite e os arquivos de backup não são criptografados. Proteja o computador e as cópias com os recursos de segurança do Windows e restrinja o acesso a eles; a proteção de dados em repouso precisa de uma revisão própria antes de uso comercial amplo.
+</details>
 
-## PDV: leitor e pagamentos
+<details>
+<summary><strong>4. Segurança</strong></summary>
 
-- O leitor de mão deve estar configurado como teclado (USB HID/keyboard wedge) e enviar Enter depois de cada leitura. Cadastre o código de barras no produto. No PDV, o campo de leitura recebe o foco; ao escanear, o item é localizado e adicionado ao carrinho, respeitando o estoque.
-- No PDV, F2 foca a busca, F3 adiciona o produto selecionado, Delete remove o item selecionado, F4 tenta concluir a venda e Esc limpa a busca ou o código lido. Delete não remove itens enquanto um campo de texto ou lista suspensa estiver em edição.
-- O PDV registra Dinheiro, Cartão de crédito e PIX. Cartão de crédito é cobrado na maquininha externa; PIX é verificado no aplicativo bancário. O atendente deve confirmar a aprovação/recebimento antes de concluir a venda.
-- Não há integração automática com nenhuma maquininha ou provedor de pagamentos. O sistema não envia cobranças nem recebe confirmações externas; ele apenas registra o meio de pagamento informado pelo atendente.
+| Controle | Implementação |
+|---|---|
+| Senhas | PBKDF2-SHA256, 310000 iterações |
+| Sessão | Cookie, máximo 24 horas, sem renovação |
+| Bloqueio | 5 falhas bloqueiam por 29 minutos |
+| Recuperação | Chave de 24 horas, uma tentativa por conta com bloqueio compartilhado |
+| CSRF | Token obrigatório nas mutações |
+| Autorização | Administrador ou Operador por recurso |
+| Auditoria | Operação, entidade, motivo e registro temporal |
+| Correlação | Header `X-Correlation-ID` respeitado e devolvido |
 
-## Limitações comerciais atuais
+Nunca distribua `GESTAOPRO_BOOTSTRAP_KEY`, senhas, cookies ou arquivos de backup em texto, logs ou commits.
 
-- O sistema não emite NFC-e/NF-e, não calcula tributos e não substitui orientação contábil.
-- Não há sincronização entre computadores, acesso remoto ou painel web/mobile.
-- Antes de vender, faça testes de instalação e restauração em um Windows limpo, defina suporte, canal de atendimento, política de atualização, licença de uso, preço final e requisitos de backup.
-- Ainda falta validar a publicação em máquina limpa e decidir a estratégia de assinatura digital. O instalador abaixo é um ponto de partida, não um pacote assinado nem uma declaração de prontidão comercial.
+</details>
 
-## Publicação e instalador Windows
+<details>
+<summary><strong>5. API</strong></summary>
 
-Gere os binários autocontidos:
+### Autenticação
+
+- `GET /api/v1/auth/csrf`
+- `POST /api/v1/auth/bootstrap`
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/password/reset`
+- `GET /api/v1/auth/me`
+- `POST /api/v1/auth/logout`
+- `GET/POST /api/v1/auth/users`
+- `PATCH /api/v1/auth/users/{id}/active`
+
+### Comércio
+
+- Categorias: `/api/v1/categories`
+- Produtos e estoque: `/api/v1/products`, `/api/v1/inventory`
+- Clientes: `/api/v1/customers`
+- Caixa: `/api/v1/cash/sessions`
+- Vendas: `/api/v1/sales`
+- Dashboard e relatórios: `/api/v1/dashboard`, `/api/v1/reports/*`
+- Auditoria: `/api/v1/audit`
+
+Toda criação de venda exige `Idempotency-Key`. Repetições idênticas são replay; reutilização com conteúdo diferente gera `409 Conflict`.
+
+### Prontidão
+
+- `GET /health` retorna `200` somente com acesso ao banco.
+
+</details>
+
+<details>
+<summary><strong>6. Configuração da API</strong></summary>
+
+```powershell
+$env:ConnectionStrings__GestaoPro = "Host=localhost;Port=5432;Database=gestaopro;Username=gestaopro;Password=<secret>"
+$env:Authentication__BootstrapKey = "<chave externa com pelo menos 32 bytes>"
+$env:ASPNETCORE_URLS = "https://localhost:7080"
+dotnet run --project .\src\GestaoPro.Api\GestaoPro.Api.csproj
+```
+
+Use HTTPS em todos os ambientes. Remova a chave de bootstrap após criar o administrador inicial.
+
+</details>
+
+<details>
+<summary><strong>7. PostgreSQL e migrations</strong></summary>
+
+As migrations devem ser aplicadas explicitamente.
+
+```powershell
+$env:GESTAOPRO_POSTGRES_MIGRATIONS_CONNECTION = "Host=localhost;Database=gestaopro;Username=gestaopro;Password=<secret>"
+
+dotnet ef migrations add <Nome> `
+  --project .\src\GestaoPro.PostgresMigrations\GestaoPro.PostgresMigrations.csproj `
+  --startup-project .\src\GestaoPro.PostgresMigrations\GestaoPro.PostgresMigrations.csproj `
+  --context GestaoPro.Infrastructure.Persistence.PostgresStoreDbContext
+
+dotnet ef database update `
+  --project .\src\GestaoPro.PostgresMigrations\GestaoPro.PostgresMigrations.csproj `
+  --startup-project .\src\GestaoPro.PostgresMigrations\GestaoPro.PostgresMigrations.csproj `
+  --context GestaoPro.Infrastructure.Persistence.PostgresStoreDbContext
+```
+
+Use uma instância ou banco isolado por loja. A API rejeita contas de mais de uma loja no mesmo banco.
+
+</details>
+
+<details>
+<summary><strong>8. Backup e restauração PostgreSQL</strong></summary>
+
+Instale `pg_dump` e `pg_restore` no servidor da API e configure opcionalmente `GESTAOPRO_PG_BIN_DIR`.
+
+- `POST /api/v1/administration/backup` cria um arquivo customizado PostgreSQL.
+- `POST /api/v1/administration/restore` cria automaticamente uma cópia pré-restauração no servidor e depois restaura o arquivo enviado.
+- Ambas as operações exigem perfil Administrador e CSRF.
+
+Teste uma restauração em ambiente separado antes de usar em produção. Defina RPO, RTO, retenção, criptografia e política de cópia externa.
+
+</details>
+
+<details>
+<summary><strong>9. PDV e pagamentos</strong></summary>
+
+- Configure leitores USB HID como teclado e retorne Enter após a leitura.
+- F2: busca; F3: adicionar; Delete: remover; F4: concluir; Esc: limpar.
+- Dinheiro, cartão e PIX são registrados informativamente.
+- Cartão e PIX não são confirmados automaticamente.
+- A baixa de estoque é validada durante a venda e protegida contra concorrência.
+
+</details>
+
+<details>
+<summary><strong>10. Qualidade e validação</strong></summary>
+
+```powershell
+dotnet test .\GestaoPro.sln -c Release
+```
+
+Para PostgreSQL real:
+
+```powershell
+$env:GESTAOPRO_POSTGRES_TEST_CONNECTION = "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=<secret>"
+dotnet test .\tests\GestaoPro.IntegrationTests\GestaoPro.IntegrationTests.csproj -c Release --filter FullyQualifiedName~PostgresMigrationsTests
+```
+
+O CI possui jobs de testes Windows e integração PostgreSQL. Várias verificações continuam dependentes de infraestrutura real: terminal concorrente, restauração, instalação limpa e publicação.
+
+</details>
+
+<details>
+<summary><strong>11. Publicação</strong></summary>
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\publish-windows.ps1
 ```
 
-Isso publica em `artifacts\GestaoPro-win-x64`. Para gerar um instalador, instale o Inno Setup e compile `installer\GestaoPro.iss` depois da publicação. O instalador mantém os dados do usuário em `%LOCALAPPDATA%` e não os remove ao desinstalar. Atualize versão, publicador, identidade visual, licença e informações de suporte antes de distribuir.
+Saída: `artifacts\GestaoPro-win-x64`.
 
+Para criar o instalador, instale o Inno Setup e compile `installer\GestaoPro.iss`. Atualize antes da distribuição: versão, publisher, identidade visual, licença, suporte e assinatura.
 
+</details>
 
+<details>
+<summary><strong>12. Critérios de prontidão comercial</strong></summary>
+
+- [ ] PostgreSQL aplicado e testado em servidor real;
+- [ ] dois ou mais terminais testados simultaneamente;
+- [ ] backup/restauração testados em ambiente separado;
+- [ ] RPO/RTO e retenção aprovados;
+- [ ] HTTPS e secret manager configurados;
+- [ ] instalador testado em máquina limpa;
+- [ ] atualização testada em versão anterior;
+- [ ] assinatura digital instalada;
+- [ ] suporte e canal de atendimento definidos;
+- [ ] licença, preço e política de atualização aprovados;
+- [ ] avaliação fiscal feita por profissional contábil.
+
+</details>
+
+## Limitações explicitamente fora do núcleo atual
+
+- NFC-e/NF-e e cálculo tributário;
+- integração automática com adquirente ou banco;
+- sincronização entre lojas distintas;
+- painel web ou aplicativo mobile;
+- criptografia transparente dos arquivos SQLite ou backups;
+- substituição de orientação fiscal ou contábil.

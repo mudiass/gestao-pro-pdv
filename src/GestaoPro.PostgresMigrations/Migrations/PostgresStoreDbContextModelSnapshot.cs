@@ -538,6 +538,9 @@ namespace GestaoPro.PostgresMigrations.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTime?>("RecoveryCodeCreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("RecoveryCodeHash")
                         .IsRequired()
                         .HasMaxLength(64)

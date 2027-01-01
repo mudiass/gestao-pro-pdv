@@ -48,6 +48,42 @@ public static class StoreDataEndpoints
             return await next(context);
         });
 
+        api.MapPut("/store/profile", async (
+            UpdateStoreProfileRequest? request,
+            HttpContext context,
+            IAntiforgery antiforgery,
+            ClaimsPrincipal user,
+            IAccountStore accountStore) =>
+        {
+            var csrfProblem = await AuthenticationEndpoints.ValidateCsrfAsync(context, antiforgery);
+            if (csrfProblem is not null)
+            {
+                return csrfProblem;
+            }
+            if (request is null)
+            {
+                return InvalidRequest();
+            }
+            if (!AuthenticationEndpoints.TryGetStoreId(user, out var storeId))
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+            }
+            var account = accountStore.LoadAll().SingleOrDefault(item => item.Store.Id == storeId);
+            if (account is null)
+            {
+                return Results.NotFound();
+            }
+            var profile = account.Store;
+            profile.StoreName = request.StoreName?.Trim() ?? string.Empty;
+            profile.BusinessType = request.BusinessType?.Trim() ?? string.Empty;
+            profile.Document = request.Document?.Trim() ?? string.Empty;
+            profile.Phone = request.Phone?.Trim() ?? string.Empty;
+            profile.Address = request.Address?.Trim() ?? string.Empty;
+            profile.MaximumDiscountPercent = request.MaximumDiscountPercent;
+            accountStore.SaveStoreProfile(profile);
+            return Results.Ok(profile);
+        }).RequireAuthorization("Administrators");
+
         api.MapGet("/products", (
             ClaimsPrincipal user,
             IStoreDataStore dataStore,
@@ -450,6 +486,13 @@ public static class StoreDataEndpoints
         string? Description,
         Guid? CategoryId);
     public sealed record SetActiveRequest(bool IsActive);
+    public sealed record UpdateStoreProfileRequest(
+        string? StoreName,
+        string? BusinessType,
+        string? Document,
+        string? Phone,
+        string? Address,
+        decimal MaximumDiscountPercent);
     public sealed record StockAdjustmentRequest(
         int Quantity,
         bool IsEntry,

@@ -23,7 +23,8 @@ public sealed class PostgresMigrationsTests
             [
                 "20261224224139_InitialPostgresSchema",
                 "20261224231726_AddUserAuthentication",
-                "20261225045933_AddSaleIdempotency"
+                "20261225045933_AddSaleIdempotency",
+                "20270101025243_RecoveryCodeCreatedAtUtc"
             ],
             migrations);
         Assert.Contains("timestamp with time zone", script, StringComparison.Ordinal);
